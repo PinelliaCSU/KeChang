@@ -12,6 +12,7 @@ import com.kechang.vo.AdminSurveyStatsVO;
 import com.kechang.vo.EvaluationVO;
 import com.kechang.vo.SurveyStatsVO;
 import com.kechang.vo.SurveyVO;
+import com.kechang.util.UploadValidator;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -642,6 +643,7 @@ class UploadController {
     @PostMapping("/file")
     @PreAuthorize("hasAnyAuthority('ROLE_TEACHER','ROLE_STUDENT')")
     public Result<Map<String, Object>> uploadFile(@RequestPart("file") MultipartFile file) throws IOException {
+        UploadValidator.validate(file);
         Path baseDir = Paths.get(uploadBasePath).toAbsolutePath().normalize();
         Path commonDir = baseDir.resolve("common");
         Files.createDirectories(commonDir);

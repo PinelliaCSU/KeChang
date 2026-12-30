@@ -41,7 +41,6 @@ public class SecurityConfig {
                 // 公开接口
                 .requestMatchers("/api/auth/login", "/api/auth/register").permitAll()
                 .requestMatchers("/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                .requestMatchers("/uploads/**").permitAll()
                 // 其他接口需要认证
                 .anyRequest().authenticated())
                 // JWT 过滤器

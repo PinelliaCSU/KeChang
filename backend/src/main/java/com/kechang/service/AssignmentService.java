@@ -97,6 +97,22 @@ public class AssignmentService {
     }
 
     public void create(AssignmentDTO dto, Long teacherId) {
+        Course course = courseMapper.selectById(dto.getCourseId());
+        if (course == null) {
+            throw BusinessException.notFound("课程不存在");
+        }
+        if (!teacherId.equals(course.getTeacherId())) {
+            throw BusinessException.forbidden("只能在自己授课的课程中发布作业");
+        }
+        if (dto.getDeadline() == null || dto.getDeadline().isBefore(LocalDateTime.now())) {
+            throw BusinessException.badRequest("作业截止时间必须晚于当前时间");
+        }
+        if (dto.getTotalScore() == null) {
+            dto.setTotalScore(100.0);
+        }
+        if (dto.getTotalScore() < 0 || dto.getTotalScore() > 100) {
+            throw BusinessException.badRequest("作业总分必须在 0 到 100 之间");
+        }
         // 如果传了多文件但没传单个 URL，用第一个文件的 URL
         String effectiveUrl = dto.getAttachmentUrl();
         if ((effectiveUrl == null || effectiveUrl.isEmpty()) && dto.getAttachmentUrls() != null && !dto.getAttachmentUrls().isEmpty()) {
@@ -117,7 +133,7 @@ public class AssignmentService {
 
         // 保存多文件附件
         saveAttachments("ASSIGNMENT", a.getId(), dto.getAttachmentUrls(), dto.getAttachmentNames(), dto.getAttachmentSizes());
-        Course course = courseMapper.selectById(a.getCourseId());
+        course = courseMapper.selectById(a.getCourseId());
         notificationService.sendToCourseStudents(a.getCourseId(), teacherId, "作业",
                 "新作业：" + a.getTitle(),
                 "课程《" + (course != null ? course.getCourseName() : "课程") + "》发布了新作业，请按时完成。");
@@ -229,6 +245,12 @@ public class AssignmentService {
         String effectiveUrl = attachmentUrl;
         if ((effectiveUrl == null || effectiveUrl.isEmpty()) && attachmentUrls != null && !attachmentUrls.isEmpty()) {
             effectiveUrl = attachmentUrls.get(0);
+        }
+        boolean hasContent = content != null && !content.trim().isEmpty();
+        boolean hasAttachment = (effectiveUrl != null && !effectiveUrl.trim().isEmpty())
+                || (attachmentUrls != null && attachmentUrls.stream().anyMatch(url -> url != null && !url.trim().isEmpty()));
+        if (!hasContent && !hasAttachment) {
+            throw BusinessException.badRequest("作业正文和附件不能同时为空");
         }
 
         AssignmentSubmit s = new AssignmentSubmit();

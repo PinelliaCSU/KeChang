@@ -206,13 +206,19 @@ const handleUserCmd = (cmd) => {
 
 const changePassword = async () => {
     try {
+        const { value: oldPwd } = await ElMessageBox.prompt('请输入旧密码', '修改密码', {
+            inputType: 'password',
+            confirmButtonText: '下一步',
+            cancelButtonText: '取消',
+            inputValidator: (value) => value ? true : '请输入旧密码'
+        })
         const { value: newPwd } = await ElMessageBox.prompt('请输入新密码（至少 6 位）', '修改密码', {
             inputType: 'password',
             confirmButtonText: '确定',
             cancelButtonText: '取消',
             inputValidator: passwordInputValidator()
         })
-        await authApi.changePassword({ password: newPwd })
+        await authApi.changePassword({ oldPassword: oldPwd, newPassword: newPwd })
         ElMessage.success('密码修改成功，请重新登录')
         userStore.clearLoginData()
         router.push('/login')

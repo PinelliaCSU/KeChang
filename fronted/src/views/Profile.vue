@@ -239,7 +239,7 @@ const loadStats = async () => {
         }
         stats.courseCount = getTotal(courseRes)
         stats.todoCount = getTotal(assignRes) + getTotal(examRes)
-        stats.completedCount = Math.floor(Math.random() * 10) // 占位，后续接真实API
+        stats.completedCount = 0
     } catch (e) { /* ignore */ }
 }
 

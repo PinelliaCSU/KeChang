@@ -10,6 +10,7 @@ import com.kechang.service.BailianApiService;
 import com.kechang.service.CourseService;
 import com.kechang.service.FileProcessingService;
 import com.kechang.vo.CourseVO;
+import com.kechang.util.UploadValidator;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -141,6 +142,7 @@ public class CourseController {
     public Result<Void> uploadResource(@PathVariable Long id,
             @RequestParam(required = false) Long chapterId,
             @RequestPart("file") MultipartFile file) throws IOException {
+        UploadValidator.validate(file);
         // 使用配置的路径 + courses/{id} 子目录
         Path baseDir = Paths.get(uploadBasePath).toAbsolutePath().normalize();
         Path courseDir = baseDir.resolve("courses").resolve(String.valueOf(id));

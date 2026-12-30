@@ -23,7 +23,15 @@ request.interceptors.request.use(
 
 // 响应拦截器：统一错误处理
 request.interceptors.response.use(
-  response => response,
+  response => {
+    const payload = response.data
+    if (payload && typeof payload.code === 'number' && payload.code !== 200) {
+      const message = payload.message || '请求失败'
+      ElMessage.error(message)
+      return Promise.reject({ response: { ...response, data: payload }, message })
+    }
+    return response
+  },
   error => {
     const { response } = error
     if (response) {

@@ -105,7 +105,7 @@ public class ExamController {
 
     @GetMapping("/api/papers/{id}")
     public Result<ExamVO> getPaper(@PathVariable Long id) {
-        return Result.success(examService.getPaperDetail(id));
+        return Result.success(examService.getPaperDetail(id, getUserId(), currentRole()));
     }
 
     @DeleteMapping("/api/papers/{id}")

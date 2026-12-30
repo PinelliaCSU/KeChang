@@ -234,6 +234,27 @@ public class ExamService {
         return vo;
     }
 
+    public ExamVO getPaperDetail(Long paperId, Long userId, String role) {
+        ExamPaper paper = paperMapper.selectById(paperId);
+        if (paper == null) {
+            throw BusinessException.notFound("试卷不存在");
+        }
+        if ("ROLE_STUDENT".equals(role)) {
+            checkStudentEnrolled(paper.getCourseId(), userId);
+        } else if ("ROLE_TEACHER".equals(role)) {
+            checkCourseOwner(paper.getCourseId(), userId);
+        }
+        ExamVO vo = getPaperDetail(paperId);
+        if ("ROLE_STUDENT".equals(role) && vo.getQuestions() != null) {
+            vo.getQuestions().forEach(q -> {
+                q.setAnswer(null);
+                q.setAnalysis(null);
+                q.setProgrammingConfig(stripHiddenTestCases(q.getProgrammingConfig()));
+            });
+        }
+        return vo;
+    }
+
     public void deletePaper(Long id) {
         paperMapper.deleteById(id);
     }
@@ -456,6 +477,17 @@ public class ExamService {
         if (record.getIsSubmitted() == 1) {
             throw BusinessException.badRequest("已提交过该考试");
         }
+        LocalDateTime now = LocalDateTime.now();
+        if (exam.getEndTime() != null && now.isAfter(exam.getEndTime())) {
+            throw BusinessException.badRequest("考试已结束，不能交卷");
+        }
+        if (exam.getDuration() != null && exam.getDuration() > 0 && record.getStartTime() != null
+                && now.isAfter(record.getStartTime().plusMinutes(exam.getDuration()))) {
+            throw BusinessException.badRequest("考试答题时间已超过规定时长");
+        }
+        Set<Long> paperQuestionIds = paperQuestionMapper.selectList(
+                        new LambdaQueryWrapper<ExamPaperQuestion>().eq(ExamPaperQuestion::getPaperId, exam.getPaperId()))
+                .stream().map(ExamPaperQuestion::getQuestionId).collect(Collectors.toSet());
 
         record.setSubmitTime(LocalDateTime.now());
         record.setIsSubmitted(1);
@@ -464,8 +496,12 @@ public class ExamService {
         }
         // 保存答案并自动判客观题
         double totalScore = 0;
+        boolean hasSubjective = false;
         if (dto.getAnswers() != null) {
             for (ExamSubmitDTO.AnswerItem ans : dto.getAnswers()) {
+                if (ans == null || ans.getQuestionId() == null || !paperQuestionIds.contains(ans.getQuestionId())) {
+                    throw BusinessException.badRequest("提交了不属于当前试卷的题目");
+                }
                 Question q = questionMapper.selectById(ans.getQuestionId());
                 String studentAnswer = normalizeSubmittedAnswer(ans.getAnswer());
                 ExamRecordAnswer a = new ExamRecordAnswer();
@@ -487,6 +523,22 @@ public class ExamService {
                     } else {
                         a.setScore(0.0);
                     }
+                } else if (q != null && "FILL".equals(q.getQuestionType())) {
+                    ExamPaperQuestion pq = paperQuestionMapper.selectOne(new LambdaQueryWrapper<ExamPaperQuestion>()
+                            .eq(ExamPaperQuestion::getPaperId, exam.getPaperId())
+                            .eq(ExamPaperQuestion::getQuestionId, ans.getQuestionId()));
+                    boolean correct = isAnswerCorrect(q, studentAnswer);
+                    a.setIsCorrect(correct ? 1 : 0);
+                    double qScore = 0;
+                    if (correct) {
+                        qScore = pq != null ? pq.getQuestionScore() : (q.getScore() != null ? q.getScore() : 0);
+                        totalScore += qScore;
+                    }
+                    a.setScore(qScore);
+                } else if (q != null && "ESSAY".equals(q.getQuestionType())) {
+                    hasSubjective = true;
+                    a.setIsCorrect(null);
+                    a.setScore(0.0);
                 } else if (q != null && "CODE".equals(q.getQuestionType())) {
                     // 编程题：调用 Docker 沙箱判题
                     try {
@@ -531,11 +583,12 @@ public class ExamService {
                 }
             }
         }
-        record.setTotalScore(totalScore);
+        totalScore = Math.max(0, Math.min(100, totalScore));
+        record.setTotalScore(hasSubjective ? null : totalScore);
         // 判断及格
         ExamPaper paper = paperMapper.selectById(exam.getPaperId());
         double passScore = paper != null ? paper.getPassScore() : 60.0;
-        record.setPassStatus(totalScore >= passScore ? 1 : 0);
+        record.setPassStatus(hasSubjective ? 0 : (totalScore >= passScore ? 1 : 0));
         recordMapper.updateById(record);
         gradeService.recalculateGrade(exam.getCourseId(), studentId);
         increaseCourseProgress(exam.getCourseId(), studentId, 15.0);
@@ -614,6 +667,15 @@ public class ExamService {
         if (exam != null) {
             checkCourseOwner(exam.getCourseId(), teacherId);
         }
+        ExamPaperQuestion paperQuestion = exam == null ? null : paperQuestionMapper.selectOne(
+                new LambdaQueryWrapper<ExamPaperQuestion>()
+                        .eq(ExamPaperQuestion::getPaperId, exam.getPaperId())
+                        .eq(ExamPaperQuestion::getQuestionId, questionId));
+        double maxScore = paperQuestion != null && paperQuestion.getQuestionScore() != null
+                ? paperQuestion.getQuestionScore() : 100.0;
+        if (score == null || score < 0 || score > maxScore) {
+            throw BusinessException.badRequest("分数必须在 [0, " + maxScore + "] 范围内");
+        }
         answer.setScore(score);
         answer.setMarkedBy(teacherId);
         answerMapper.updateById(answer);
@@ -621,6 +683,7 @@ public class ExamService {
         Double total = answerMapper.selectList(new LambdaQueryWrapper<ExamRecordAnswer>()
                 .eq(ExamRecordAnswer::getRecordId, recordId))
                 .stream().mapToDouble(a -> a.getScore() != null ? a.getScore() : 0).sum();
+        total = Math.max(0, Math.min(100, total));
         if (record != null) {
             record.setTotalScore(total);
             ExamPaper paper = exam != null ? paperMapper.selectById(exam.getPaperId()) : null;
@@ -660,7 +723,16 @@ public class ExamService {
                 continue;
             }
             Double score = scores.get(questionId);
-            answer.setScore(score == null ? 0.0 : score);
+            ExamPaperQuestion paperQuestion = exam == null ? null : paperQuestionMapper.selectOne(
+                    new LambdaQueryWrapper<ExamPaperQuestion>()
+                            .eq(ExamPaperQuestion::getPaperId, exam.getPaperId())
+                            .eq(ExamPaperQuestion::getQuestionId, answer.getQuestionId()));
+            double maxScore = paperQuestion != null && paperQuestion.getQuestionScore() != null
+                    ? paperQuestion.getQuestionScore() : 100.0;
+            if (score == null || score < 0 || score > maxScore) {
+                throw BusinessException.badRequest("题目 " + answer.getQuestionId() + " 分数必须在 [0, " + maxScore + "] 范围内");
+            }
+            answer.setScore(score);
             answer.setMarkedBy(teacherId);
             answerMapper.updateById(answer);
         }
@@ -668,6 +740,7 @@ public class ExamService {
         Double total = answerMapper.selectList(new LambdaQueryWrapper<ExamRecordAnswer>()
                 .eq(ExamRecordAnswer::getRecordId, recordId))
                 .stream().mapToDouble(a -> a.getScore() != null ? a.getScore() : 0).sum();
+        total = Math.max(0, Math.min(100, total));
         record.setTotalScore(total);
         ExamPaper paper = exam != null ? paperMapper.selectById(exam.getPaperId()) : null;
         double passScore = paper != null ? paper.getPassScore() : 60.0;
