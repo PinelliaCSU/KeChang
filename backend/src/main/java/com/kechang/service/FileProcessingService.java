@@ -97,8 +97,12 @@ public class FileProcessingService {
                 }
             }
             return "/uploads/previews/" + previewName;
+        } catch (org.apache.poi.EmptyFileException e) {
+            throw BusinessException.badRequest("文件已损坏或为空，无法预览");
         } catch (IOException e) {
-            throw new BusinessException("生成 PDF 预览失败：" + e.getMessage());
+            throw BusinessException.badRequest("无法预览该文件：" + e.getMessage());
+        } catch (RuntimeException e) {
+            throw BusinessException.badRequest("文档解析失败，请下载原文件查看");
         }
     }
 

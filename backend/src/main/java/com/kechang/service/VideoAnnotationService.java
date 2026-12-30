@@ -4,6 +4,10 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.kechang.common.BusinessException;
 import com.kechang.entity.VideoAnnotation;
 import com.kechang.mapper.VideoAnnotationMapper;
+import com.kechang.mapper.CourseResourceMapper;
+import com.kechang.mapper.CourseStudentMapper;
+import com.kechang.entity.CourseResource;
+import com.kechang.entity.CourseStudent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,8 +27,11 @@ import java.util.Map;
 public class VideoAnnotationService {
 
     private final VideoAnnotationMapper videoAnnotationMapper;
+    private final CourseResourceMapper courseResourceMapper;
+    private final CourseStudentMapper courseStudentMapper;
 
     public List<Map<String, Object>> list(Long userId, String fileKey) {
+        checkStudentCanAccessFile(userId, fileKey);
         String hash = checkedHash(userId, fileKey);
         return videoAnnotationMapper.selectList(new LambdaQueryWrapper<VideoAnnotation>()
                         .eq(VideoAnnotation::getUserId, userId)
@@ -38,6 +45,7 @@ public class VideoAnnotationService {
 
     @Transactional(rollbackFor = Exception.class)
     public void save(Long userId, String fileKey, List<Map<String, Object>> annotations) {
+        checkStudentCanAccessFile(userId, fileKey);
         String hash = checkedHash(userId, fileKey);
         videoAnnotationMapper.delete(new LambdaQueryWrapper<VideoAnnotation>()
                 .eq(VideoAnnotation::getUserId, userId)
@@ -82,6 +90,26 @@ public class VideoAnnotationService {
             throw BusinessException.badRequest("文件标识不能为空");
         }
         return sha256(fileKey);
+    }
+
+    private void checkStudentCanAccessFile(Long userId, String fileKey) {
+        if (userId == null || !StringUtils.hasText(fileKey)) {
+            return;
+        }
+        CourseResource resource = courseResourceMapper.selectOne(
+                new LambdaQueryWrapper<CourseResource>()
+                        .eq(CourseResource::getFileUrl, fileKey)
+                        .last("limit 1"));
+        if (resource == null) {
+            return;
+        }
+        Long count = courseStudentMapper.selectCount(
+                new LambdaQueryWrapper<CourseStudent>()
+                        .eq(CourseStudent::getCourseId, resource.getCourseId())
+                        .eq(CourseStudent::getStudentId, userId));
+        if (count == null || count == 0) {
+            throw BusinessException.forbidden("请先选修该课程后再使用视频批注");
+        }
     }
 
     private BigDecimal decimalValue(Object value) {

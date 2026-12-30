@@ -298,8 +298,9 @@ public class AssignmentService {
         if (!teacherId.equals(assignment.getCreateBy())) {
             throw BusinessException.forbidden("只能批改自己发布作业的提交");
         }
-        if (score == null || score < 0 || score > 100) {
-            throw BusinessException.badRequest("评分必须在 0 到 100 之间");
+        double maxScore = assignment.getTotalScore() != null ? assignment.getTotalScore() : 100.0;
+        if (score == null || score < 0 || score > maxScore) {
+            throw BusinessException.badRequest("评分必须在 0 到 " + maxScore + " 之间");
         }
         s.setScore(score);
         s.setIsExcellent(Boolean.TRUE.equals(isExcellent));

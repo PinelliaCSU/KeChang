@@ -109,6 +109,15 @@ public class CodeExecutionService {
     private CodeRunResult executeAndJudge(String language, String sourceCode,
             List<CodeRunRequest.TestCase> testCases,
             Integer timeLimitSec) {
+        if (testCases == null || testCases.isEmpty()) {
+            return CodeRunResult.builder()
+                    .status("ERROR")
+                    .compileError("测试用例不能为空，请配置至少一个测试用例")
+                    .passedCases(0)
+                    .totalCases(0)
+                    .caseResults(Collections.emptyList())
+                    .build();
+        }
         if (!IMAGE_MAP.containsKey(language)) {
             return CodeRunResult.builder()
                     .status("ERROR")
@@ -158,7 +167,16 @@ public class CodeExecutionService {
                 }
             }
 
-            String status = (passed == testCases.size() && testCases.size() > 0) ? "AC" : "WA";
+            String status = (passed == testCases.size()) ? "AC" : "WA";
+            for (CodeRunResult.CaseResult cr : caseResults) {
+                if ("TLE".equals(cr.getStatus())) {
+                    status = "TLE";
+                    break;
+                }
+                if ("RE".equals(cr.getStatus())) {
+                    status = "RE";
+                }
+            }
             return CodeRunResult.builder()
                     .status(status)
                     .passedCases(passed)
@@ -256,11 +274,14 @@ public class CodeExecutionService {
                 errorOutput = Files.readString(errorFile, StandardCharsets.UTF_8).trim();
             }
 
-            if (exitCode != 0 && !errorOutput.isEmpty()) {
+            if (exitCode != 0) {
                 return CodeRunResult.CaseResult.builder()
                         .passed(false).status("RE")
                         .input(tc.getInput()).expectedOutput(tc.getExpectedOutput())
-                        .error(errorOutput).time((int) elapsed).build();
+                        .error(StringUtils.hasText(errorOutput)
+                                ? errorOutput
+                                : "程序非零退出，退出码: " + exitCode)
+                        .time((int) elapsed).build();
             }
 
             // 读取实际输出

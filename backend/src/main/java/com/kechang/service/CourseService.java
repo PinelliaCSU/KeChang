@@ -12,12 +12,16 @@ import com.kechang.vo.ChapterVO;
 import com.kechang.vo.CourseVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -36,6 +40,9 @@ public class CourseService {
     private final SysUserMapper sysUserMapper;
     private final StudentProfileMapper studentProfileMapper;
     private final OperationLogService operationLogService;
+
+    @Value("${kechang.upload.path:./uploads}")
+    private String uploadBasePath;
 
     /**
      * 分页查询课程
@@ -266,6 +273,21 @@ public class CourseService {
             throw BusinessException.badRequest("资源不属于该课程");
         }
         resourceMapper.deleteById(resourceId);
+        if (StringUtils.hasText(resource.getFileUrl())) {
+            try {
+                String relative = resource.getFileUrl();
+                int marker = relative.indexOf("/uploads/");
+                if (marker >= 0) {
+                    relative = relative.substring(marker + "/uploads/".length());
+                } else {
+                    relative = relative.replaceFirst("^/+", "");
+                }
+                Path file = Paths.get(uploadBasePath).toAbsolutePath().normalize().resolve(relative).normalize();
+                Files.deleteIfExists(file);
+            } catch (Exception e) {
+                throw new BusinessException(500, "资源记录已删除，但物理文件清理失败");
+            }
+        }
         operationLogService.record(teacherId, "课程管理", "删除资源", "COURSE_RESOURCE", resource.getId(), resource.getResourceName(),
                 "删除课程资源");
     }

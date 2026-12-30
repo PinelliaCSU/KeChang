@@ -70,6 +70,14 @@ public class CheckinService {
         int durationMinutes = dto.getDurationMinutes() != null && dto.getDurationMinutes() > 0
                 ? dto.getDurationMinutes() : 5;
         LocalDateTime now = LocalDateTime.now();
+        Long activeCount = sessionMapper.selectCount(
+                new LambdaQueryWrapper<CheckinSession>()
+                        .eq(CheckinSession::getCourseId, dto.getCourseId())
+                        .eq(CheckinSession::getStatus, "ACTIVE")
+                        .gt(CheckinSession::getEndTime, now));
+        if (activeCount != null && activeCount > 0) {
+            throw BusinessException.badRequest("该课程已有进行中的签到，请先结束后再发起");
+        }
 
         CheckinSession session = new CheckinSession();
         session.setCourseId(dto.getCourseId());

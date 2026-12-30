@@ -12,6 +12,7 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 
 import java.io.IOException;
+import jakarta.validation.ConstraintViolationException;
 
 /**
  * 全局异常处理器
@@ -55,6 +56,24 @@ public class GlobalExceptionHandler {
                 .orElse("参数校验失败");
         log.warn("参数校验异常: {}", message);
         return Result.badRequest(message);
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Result<Void> handleConstraintViolationException(ConstraintViolationException e) {
+        String message = e.getConstraintViolations().stream()
+                .findFirst()
+                .map(v -> v.getMessage())
+                .orElse("参数校验失败");
+        log.warn("参数约束异常: {}", message);
+        return Result.badRequest(message);
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Result<Void> handleIllegalArgumentException(IllegalArgumentException e) {
+        log.warn("非法参数: {}", e.getMessage());
+        return Result.badRequest(e.getMessage());
     }
 
     /**

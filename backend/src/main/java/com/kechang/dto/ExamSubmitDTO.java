@@ -1,6 +1,7 @@
 package com.kechang.dto;
 
 import lombok.Data;
+import jakarta.validation.constraints.NotNull;
 
 import java.util.List;
 
@@ -13,6 +14,7 @@ public class ExamSubmitDTO {
     @Data
     public static class AnswerItem {
 
+        @NotNull(message = "题目ID不能为空")
         private Long questionId;
         private Object answer;
     }

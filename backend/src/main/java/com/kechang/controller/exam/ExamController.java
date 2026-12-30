@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import jakarta.validation.Valid;
 
 @RestController
 @RequiredArgsConstructor
@@ -159,7 +160,7 @@ public class ExamController {
 
     @PostMapping("/api/exams/{id}/submit")
     @PreAuthorize("hasAuthority('ROLE_STUDENT')")
-    public Result<Void> submitExam(@PathVariable Long id, @RequestBody ExamSubmitDTO dto) {
+    public Result<Void> submitExam(@PathVariable Long id, @Valid @RequestBody ExamSubmitDTO dto) {
         examService.submitExam(id, getUserId(), dto);
         return Result.success();
     }
