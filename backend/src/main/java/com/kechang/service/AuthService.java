@@ -45,13 +45,13 @@ public class AuthService {
         SysUser user = sysUserMapper.selectOne(
                 new LambdaQueryWrapper<SysUser>().eq(SysUser::getUsername, dto.getUsername()));
         if (user == null) {
-            throw new BusinessException("用户名或密码错误");
+            throw BusinessException.unauthorized("用户名或密码错误");
         }
         if (user.getStatus() == 1) {
-            throw new BusinessException("账号已被禁用，请联系管理员");
+            throw BusinessException.unauthorized("账号已被禁用，请联系管理员");
         }
         if (!passwordEncoder.matches(dto.getPassword(), user.getPassword())) {
-            throw new BusinessException("用户名或密码错误");
+            throw BusinessException.unauthorized("用户名或密码错误");
         }
         return buildLoginVO(user);
     }
