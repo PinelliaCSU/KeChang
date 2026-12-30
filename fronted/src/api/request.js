@@ -9,11 +9,14 @@ const request = axios.create({
   timeout: 15000
 })
 
+let authRedirecting = false
+
 // 请求拦截器：添加 Token
 request.interceptors.request.use(
   config => {
     const userStore = useUserStore()
     if (userStore.token) {
+      authRedirecting = false
       config.headers.Authorization = `Bearer ${userStore.token}`
     }
     return config
@@ -37,9 +40,14 @@ request.interceptors.response.use(
     if (response) {
       switch (response.status) {
         case 401:
-          ElMessage.error('登录已过期，请重新登录')
-          useUserStore().clearLoginData()
-          router.push('/')
+          if (useUserStore().token && !authRedirecting) {
+            authRedirecting = true
+            useUserStore().clearLoginData()
+            if (router.currentRoute.value.path !== '/login') {
+              ElMessage.error('登录已过期，请重新登录')
+              router.replace('/login')
+            }
+          }
           break
         case 403:
           ElMessage.error('权限不足，无法访问该资源')

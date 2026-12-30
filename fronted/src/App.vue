@@ -1,13 +1,19 @@
 <template>
-  <router-view v-slot="{ Component, route }">
-    <transition name="fade" mode="out-in">
-      <component :is="Component" :key="route.matched[0]?.path || route.path" />
-    </transition>
-  </router-view>
+  <el-config-provider :message="messageConfig">
+    <router-view v-slot="{ Component, route }">
+      <transition name="fade" mode="out-in">
+        <component :is="Component" :key="route.matched[0]?.path || route.path" />
+      </transition>
+    </router-view>
+  </el-config-provider>
 </template>
 
 <script setup>
 // 课畅 - 根组件
+const messageConfig = {
+  grouping: true,
+  max: 3
+}
 </script>
 
 <style>

@@ -34,27 +34,39 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain) throws ServletException, IOException {
         String token = extractToken(request);
 
-        if (StringUtils.hasText(token) && jwtUtil.validateToken(token)) {
+        if (StringUtils.hasText(token)) {
+            if (!jwtUtil.validateToken(token)) {
+                String uri = request.getRequestURI();
+                if (!"/api/auth/login".equals(uri) && !"/api/auth/register".equals(uri)) {
+                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write("{\"code\":401,\"message\":\"登录已过期，请重新登录\",\"data\":null}");
+                    return;
+                }
+            } else {
             // 检查 Token 是否在黑名单（已登出）
-            if (Boolean.TRUE.equals(redisTemplate.hasKey("blacklist:" + token))) {
-                filterChain.doFilter(request, response);
-                return;
+                if (Boolean.TRUE.equals(redisTemplate.hasKey("blacklist:" + token))) {
+                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write("{\"code\":401,\"message\":\"登录已失效，请重新登录\",\"data\":null}");
+                    return;
+                }
+
+                Long userId = jwtUtil.getUserId(token);
+                String username = jwtUtil.getUsername(token);
+                String role = jwtUtil.getRole(token);
+
+                // 构造认证信息
+                List<SimpleGrantedAuthority> authorities = List.of(
+                        new SimpleGrantedAuthority(role)
+                );
+
+                UsernamePasswordAuthenticationToken authentication
+                        = new UsernamePasswordAuthenticationToken(userId, null, authorities);
+                authentication.setDetails(username);
+
+                SecurityContextHolder.getContext().setAuthentication(authentication);
             }
-
-            Long userId = jwtUtil.getUserId(token);
-            String username = jwtUtil.getUsername(token);
-            String role = jwtUtil.getRole(token);
-
-            // 构造认证信息
-            List<SimpleGrantedAuthority> authorities = List.of(
-                    new SimpleGrantedAuthority(role)
-            );
-
-            UsernamePasswordAuthenticationToken authentication
-                    = new UsernamePasswordAuthenticationToken(userId, null, authorities);
-            authentication.setDetails(username);
-
-            SecurityContextHolder.getContext().setAuthentication(authentication);
         }
 
         filterChain.doFilter(request, response);
