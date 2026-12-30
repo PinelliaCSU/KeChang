@@ -2,6 +2,8 @@ package com.kechang.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -29,5 +31,7 @@ public class AssignmentDTO {
     @NotNull(message = "截止时间不能为空")
     private LocalDateTime deadline;
 
+    @DecimalMin(value = "0.01", message = "作业总分必须大于0")
+    @DecimalMax(value = "100", message = "作业总分不能超过100")
     private Double totalScore;
 }

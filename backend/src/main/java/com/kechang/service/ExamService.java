@@ -801,6 +801,9 @@ public class ExamService {
         if (course == null) {
             throw BusinessException.notFound("课程不存在");
         }
+        if (course.getIsDeleted() != null && course.getIsDeleted() == 1) {
+            throw BusinessException.notFound("课程已删除");
+        }
         if (!teacherId.equals(course.getTeacherId())) {
             throw BusinessException.forbidden("只能管理自己课程的考试");
         }

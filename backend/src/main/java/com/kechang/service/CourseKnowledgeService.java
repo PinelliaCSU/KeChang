@@ -180,7 +180,13 @@ public class CourseKnowledgeService {
         Course course = requireCourse(dto.getCourseId());
         List<Double> queryVector = bailianApiService.embedText(dto.getQuestion());
         int topK = dto.getTopK() == null ? 5 : Math.max(1, Math.min(10, dto.getTopK()));
-        List<VectorSearchResult> hits = vectorStore.search(dto.getCourseId(), queryVector, topK);
+        List<VectorSearchResult> hits;
+        try {
+            hits = vectorStore.search(dto.getCourseId(), queryVector, topK);
+        } catch (Exception e) {
+            log.warn("向量检索不可用，回退到数据库分块检索: {}", e.getMessage());
+            hits = fallbackChunkSearch(dto.getCourseId(), topK);
+        }
         if (hits.isEmpty()) {
             CourseKnowledgeAskVO vo = new CourseKnowledgeAskVO();
             vo.setAnswer("这个课程知识库还没有可检索的内容。请先让教师重建知识库或添加资料。");
@@ -635,10 +641,27 @@ public class CourseKnowledgeService {
         }
     }
 
+    private List<VectorSearchResult> fallbackChunkSearch(Long courseId, int topK) {
+        List<CourseKnowledgeChunk> chunks = chunkMapper.selectList(
+                new LambdaQueryWrapper<CourseKnowledgeChunk>()
+                        .eq(CourseKnowledgeChunk::getCourseId, courseId)
+                        .orderByAsc(CourseKnowledgeChunk::getChunkIndex)
+                        .last("limit " + Math.max(1, topK)));
+        return chunks.stream().map(chunk -> {
+            VectorSearchResult result = new VectorSearchResult();
+            result.setChunkId(chunk.getId());
+            result.setScore(0.5);
+            return result;
+        }).toList();
+    }
+
     private Course requireCourse(Long courseId) {
         Course course = courseMapper.selectById(courseId);
         if (course == null) {
             throw BusinessException.notFound("课程不存在");
+        }
+        if (course.getIsDeleted() != null && course.getIsDeleted() == 1) {
+            throw BusinessException.notFound("课程已删除");
         }
         return course;
     }

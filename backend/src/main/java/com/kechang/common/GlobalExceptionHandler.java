@@ -13,6 +13,7 @@ import org.springframework.web.multipart.MultipartException;
 
 import java.io.IOException;
 import jakarta.validation.ConstraintViolationException;
+import org.springframework.dao.DuplicateKeyException;
 
 /**
  * 全局异常处理器
@@ -74,6 +75,13 @@ public class GlobalExceptionHandler {
     public Result<Void> handleIllegalArgumentException(IllegalArgumentException e) {
         log.warn("非法参数: {}", e.getMessage());
         return Result.badRequest(e.getMessage());
+    }
+
+    @ExceptionHandler(DuplicateKeyException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Result<Void> handleDuplicateKeyException(DuplicateKeyException e) {
+        log.warn("唯一约束冲突: {}", e.getMostSpecificCause().getMessage());
+        return Result.badRequest("数据已存在或与现有记录重复，请检查用户名、邮箱、学号或签到记录");
     }
 
     /**

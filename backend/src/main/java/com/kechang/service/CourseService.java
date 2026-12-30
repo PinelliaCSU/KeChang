@@ -478,6 +478,9 @@ public class CourseService {
         if (course == null) {
             throw BusinessException.notFound("课程不存在");
         }
+        if (course.getIsDeleted() != null && course.getIsDeleted() == 1) {
+            throw BusinessException.notFound("课程已删除");
+        }
         if (!course.getTeacherId().equals(teacherId)) {
             throw BusinessException.forbidden("只能管理自己创建的课程");
         }
@@ -497,6 +500,9 @@ public class CourseService {
     }
 
     private void checkCourseReadable(Course course, Long currentUserId, String role) {
+        if (course.getIsDeleted() != null && course.getIsDeleted() == 1) {
+            throw BusinessException.notFound("课程已删除");
+        }
         if (currentUserId == null || role == null || "ROLE_ADMIN".equals(role)) {
             return;
         }
