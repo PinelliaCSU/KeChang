@@ -44,7 +44,9 @@ public class DashboardService {
     public DashboardVO getTeacherDashboard(Long teacherId) {
         DashboardVO vo = new DashboardVO();
         List<Course> teacherCourses = courseMapper.selectList(
-                new LambdaQueryWrapper<Course>().eq(Course::getTeacherId, teacherId));
+                new LambdaQueryWrapper<Course>()
+                        .eq(Course::getTeacherId, teacherId)
+                        .eq(Course::getIsDeleted, 0));
         List<Long> courseIds = teacherCourses.stream().map(Course::getId).collect(Collectors.toList());
 
         vo.setCourseCount((long) teacherCourses.size());
@@ -80,7 +82,13 @@ public class DashboardService {
         DashboardVO vo = new DashboardVO();
         List<CourseStudent> enrollments = courseStudentMapper.selectList(
                 new LambdaQueryWrapper<CourseStudent>().eq(CourseStudent::getStudentId, studentId));
-        List<Long> enrolledCourseIds = enrollments.stream().map(CourseStudent::getCourseId).collect(Collectors.toList());
+        List<Long> enrolledCourseIds = enrollments.stream()
+                .map(CourseStudent::getCourseId)
+                .filter(courseId -> {
+                    Course course = courseMapper.selectById(courseId);
+                    return course != null && (course.getIsDeleted() == null || course.getIsDeleted() == 0);
+                })
+                .collect(Collectors.toList());
 
         vo.setCourseCount((long) enrollments.size());
         vo.setPendingAssignmentCount(countPendingAssignments(enrolledCourseIds, studentId));

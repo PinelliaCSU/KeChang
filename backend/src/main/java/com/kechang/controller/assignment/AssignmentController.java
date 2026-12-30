@@ -86,8 +86,18 @@ public class AssignmentController {
                 ? ((List<?>) body.get("attachmentUrls")).stream().map(Object::toString).toList() : null;
         List<String> attachmentNames = body.get("attachmentNames") instanceof List
                 ? ((List<?>) body.get("attachmentNames")).stream().map(Object::toString).toList() : null;
-        List<Long> attachmentSizes = body.get("attachmentSizes") instanceof List
-                ? ((List<?>) body.get("attachmentSizes")).stream().map(o -> o instanceof Number ? ((Number) o).longValue() : Long.parseLong(o.toString())).toList() : null;
+        List<Long> attachmentSizes = null;
+        if (body.get("attachmentSizes") instanceof List<?> sizeItems) {
+            try {
+                attachmentSizes = sizeItems.stream()
+                        .map(o -> o instanceof Number
+                                ? ((Number) o).longValue()
+                                : Long.parseLong(o.toString()))
+                        .toList();
+            } catch (NumberFormatException e) {
+                throw new com.kechang.common.BusinessException(400, "附件大小格式不正确");
+            }
+        }
         assignmentService.submit(id, getUserId(), content, attachmentUrl, attachmentUrls, attachmentNames, attachmentSizes);
         return Result.success();
     }

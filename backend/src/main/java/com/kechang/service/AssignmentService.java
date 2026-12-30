@@ -161,6 +161,10 @@ public class AssignmentService {
         if (!teacherId.equals(a.getCreateBy())) {
             throw BusinessException.forbidden("只能编辑自己发布的作业");
         }
+        Course course = courseMapper.selectById(a.getCourseId());
+        if (course == null || (course.getIsDeleted() != null && course.getIsDeleted() == 1)) {
+            throw BusinessException.notFound("课程不存在或已删除");
+        }
         String effectiveUrl = dto.getAttachmentUrl();
         if ((effectiveUrl == null || effectiveUrl.isEmpty()) && dto.getAttachmentUrls() != null && !dto.getAttachmentUrls().isEmpty()) {
             effectiveUrl = dto.getAttachmentUrls().get(0);

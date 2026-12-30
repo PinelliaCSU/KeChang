@@ -246,7 +246,7 @@ public class CourseController {
         CourseResource target = resources.stream()
                 .filter(r -> r.getId().equals(resourceId))
                 .findFirst()
-                .orElseThrow(() -> new RuntimeException("资源不存在或无权访问"));
+                .orElseThrow(() -> new com.kechang.common.BusinessException(404, "资源不存在或无权访问"));
 
         // 从文件中提取文本（传入资源名，媒体文件会返回占位描述）
         String fileContent = fileProcessingService.extractText(target.getFileUrl(), target.getResourceName());

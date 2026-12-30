@@ -403,7 +403,7 @@ public class BailianApiService {
 
         } catch (RestClientException e) {
             log.error("Failed to call Bailian API", e);
-            throw new RuntimeException("调用 AI 服务失败，请检查 API Key 和网络连接: " + e.getMessage(), e);
+            throw new com.kechang.common.BusinessException(502, "调用 AI 服务失败，请检查 API Key 和网络连接");
         }
     }
 
@@ -420,7 +420,7 @@ public class BailianApiService {
             });
         } catch (JsonProcessingException e) {
             log.error("Failed to parse AI response JSON: {}", aiContent);
-            throw new RuntimeException("AI 返回格式异常，请重试", e);
+            throw new com.kechang.common.BusinessException(502, "AI 返回格式异常，请重试");
         }
 
         // 构建 ID -> Question 映射
@@ -430,7 +430,7 @@ public class BailianApiService {
         // 解析选题列表
         List<Map<String, Object>> questions = (List<Map<String, Object>>) resultMap.get("questions");
         if (questions == null || questions.isEmpty()) {
-            throw new RuntimeException("AI 未返回任何题目建议，请调整组卷条件后重试");
+            throw new com.kechang.common.BusinessException(400, "AI 未返回任何题目建议，请调整组卷条件后重试");
         }
 
         AiPaperResult result = new AiPaperResult();
@@ -474,7 +474,7 @@ public class BailianApiService {
      */
     private String extractJson(String content) {
         if (content == null || content.isBlank()) {
-            throw new RuntimeException("AI 返回内容为空");
+            throw new com.kechang.common.BusinessException(502, "AI 返回内容为空");
         }
 
         // 尝试匹配 ```json ... ``` 代码块

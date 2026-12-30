@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
@@ -128,11 +129,44 @@ public class FileAccessController {
             }
         }
 
-        // 预览副本、反馈副本和头像/通用附件仅允许已认证用户访问
-        if (url.startsWith("/uploads/previews/")
-                || url.startsWith("/uploads/feedback/")
-                || url.startsWith("/uploads/common/")) {
-            return;
+        if (url.startsWith("/uploads/previews/")) {
+            String previewName = url.substring(url.lastIndexOf('/') + 1);
+            String sourcePrefix = previewName.endsWith("_preview.pdf")
+                    ? previewName.substring(0, previewName.length() - "_preview.pdf".length())
+                    : previewName;
+            List<CourseResource> resources = courseResourceMapper.selectList(
+                    new LambdaQueryWrapper<CourseResource>()
+                            .like(CourseResource::getFileUrl, sourcePrefix));
+            for (CourseResource relatedResource : resources) {
+                checkCourseAccess(relatedResource.getCourseId(), userId, role);
+                return;
+            }
+            List<AttachmentFile> attachments = attachmentFileMapper.selectList(
+                    new LambdaQueryWrapper<AttachmentFile>()
+                            .like(AttachmentFile::getFileUrl, sourcePrefix));
+            for (AttachmentFile relatedAttachment : attachments) {
+                if ("ASSIGNMENT".equals(relatedAttachment.getTargetType())) {
+                    Assignment relatedAssignment = assignmentMapper.selectById(relatedAttachment.getTargetId());
+                    if (relatedAssignment != null) {
+                        checkCourseAccess(relatedAssignment.getCourseId(), userId, role);
+                        return;
+                    }
+                }
+                if ("SUBMIT".equals(relatedAttachment.getTargetType())) {
+                    AssignmentSubmit relatedSubmit = assignmentSubmitMapper.selectById(relatedAttachment.getTargetId());
+                    if (relatedSubmit != null) {
+                        Assignment relatedAssignment = assignmentMapper.selectById(relatedSubmit.getAssignmentId());
+                        if (relatedAssignment != null) {
+                            if ("ROLE_STUDENT".equals(role) && !relatedSubmit.getStudentId().equals(userId)) {
+                                throw BusinessException.forbidden("只能访问自己的作业附件");
+                            }
+                            checkCourseAccess(relatedAssignment.getCourseId(), userId, role);
+                            return;
+                        }
+                    }
+                }
+            }
+            throw BusinessException.forbidden("无权访问该预览文件");
         }
         throw BusinessException.forbidden("无权访问该文件");
     }
