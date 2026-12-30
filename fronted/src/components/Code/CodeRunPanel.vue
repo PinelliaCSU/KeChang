@@ -16,6 +16,14 @@
                 <span class="summary-detail">{{ passedCount }}/{{ totalCount }} 通过</span>
             </div>
 
+            <div v-if="compileError" class="compile-error">
+                <div class="error-label">编译诊断：</div>
+                <pre class="error-content">{{ compileError }}</pre>
+            </div>
+            <div v-else-if="overallStatus && overallStatus !== 'AC'" class="compile-error">
+                <div class="error-label">判题状态：{{ overallStatus }}</div>
+            </div>
+
             <!-- 逐个用例详情 -->
             <div class="test-cases">
                 <div v-for="(result, index) in results" :key="index" class="test-case-item"
@@ -69,7 +77,9 @@ import { Loading, CircleCheckFilled, CircleCloseFilled } from '@element-plus/ico
 
 const props = defineProps({
     results: { type: Array, default: () => [] },
-    loading: { type: Boolean, default: false }
+    loading: { type: Boolean, default: false },
+    compileError: { type: String, default: '' },
+    overallStatus: { type: String, default: '' }
 })
 
 const totalCount = computed(() => props.results.length)
@@ -84,6 +94,8 @@ const summaryClass = computed(() => ({
 const summaryIcon = computed(() => allPassed.value ? '✅' : totalCount.value > 0 ? '❌' : '')
 const summaryText = computed(() => {
     if (props.loading) return '运行中...'
+    if (props.compileError) return '编译失败'
+    if (props.overallStatus && props.overallStatus !== 'AC') return props.overallStatus
     if (totalCount.value === 0) return '暂无结果'
     return allPassed.value ? '全部通过' : '存在未通过的用例'
 })
@@ -131,6 +143,12 @@ const summaryText = computed(() => {
     margin-left: auto;
     font-size: 12px;
     opacity: 0.8;
+}
+
+.compile-error {
+    padding: 10px 16px;
+    background: #fef2f2;
+    border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
 .test-cases {

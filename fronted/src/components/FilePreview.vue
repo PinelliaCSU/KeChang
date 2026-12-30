@@ -36,14 +36,14 @@
 
     <div class="preview-body" v-loading="loading">
       <img v-if="previewType === 'image'" class="image-preview" :src="resolvedPreviewUrl" :alt="fileName"
-        @load="loading = false" @error="loading = false" />
+        @load="loading = false" @error="onMediaError" />
       <iframe v-else-if="previewType === 'pdf'" class="frame-preview" :src="resolvedPreviewUrl"
-        @load="loading = false"></iframe>
+        @load="onPdfLoaded" @error="onMediaError"></iframe>
 
       <div v-else-if="previewType === 'video'" class="video-workspace">
         <div class="video-stage">
           <video ref="videoRef" class="media-preview" :src="resolvedPreviewUrl" controls @loadeddata="onVideoLoaded"
-            @timeupdate="onVideoTimeUpdate"></video>
+            @timeupdate="onVideoTimeUpdate" @error="onMediaError"></video>
           <div class="video-meta">
             <span>当前 {{ formatTime(currentTime) }}</span>
             <span v-if="duration">总时长 {{ formatTime(duration) }}</span>
@@ -87,7 +87,7 @@
       </div>
 
       <audio v-else-if="previewType === 'audio'" class="audio-preview" :src="resolvedPreviewUrl" controls
-        @loadeddata="loading = false"></audio>
+        @loadeddata="loading = false" @error="onMediaError"></audio>
       <pre v-else-if="previewType === 'text'" class="text-preview">{{ textContent }}</pre>
       <div v-else class="fallback-preview">
         <div class="fallback-icon">{{ typeLabel }}</div>
@@ -277,6 +277,16 @@ watch(() => [resolvedPreviewUrl.value, previewType.value], () => {
   loadText()
   loadAnnotations()
 }, { immediate: true })
+
+const onPdfLoaded = () => {
+  loading.value = false
+  previewFailed.value = false
+}
+
+const onMediaError = () => {
+  loading.value = false
+  previewFailed.value = true
+}
 
 const onVideoLoaded = () => {
   loading.value = false

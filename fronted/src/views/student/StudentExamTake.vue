@@ -64,7 +64,8 @@
                 <div class="code-area">
                   <CodeEditor v-model="answers[currentQuestion.id]" :language="getCodeLanguage(currentQuestion)"
                     :template-code="getCodeTemplate(currentQuestion)" :show-run-button="true" :show-results="true"
-                    :run-results="runResults" :running="running" @run="handleCodeRun" />
+                    :run-results="runResults" :running="running"
+                    :compile-error="runCompileError" :overall-status="runOverallStatus" @run="handleCodeRun" />
                   <div v-if="getCodeTestCases(currentQuestion).length" class="sample-cases">
                     <h4 class="sample-cases-title">样例测试用例</h4>
                     <div v-for="(tc, idx) in getCodeTestCases(currentQuestion)" :key="idx" class="sample-case">
@@ -109,6 +110,8 @@ const cheatCount = ref(0)
 const submitting = ref(false)
 const running = ref(false)
 const runResults = ref([])
+const runCompileError = ref('')
+const runOverallStatus = ref('')
 let timer = null
 
 const currentQuestion = computed(() => questions.value[currentIndex.value] || null)
@@ -143,6 +146,8 @@ onBeforeUnmount(() => {
 // 切换题目时清空上一次的运行结果
 watch(currentIndex, () => {
   runResults.value = []
+  runCompileError.value = ''
+  runOverallStatus.value = ''
 })
 
 function handleVisibilityChange() {
@@ -225,13 +230,18 @@ async function handleCodeRun({ code, language }) {
   if (running.value) return
   running.value = true
   runResults.value = []
+  runCompileError.value = ''
+  runOverallStatus.value = ''
   try {
     const testCases = getCodeTestCases(currentQuestion.value).map(tc => ({
       input: tc.input || '', expectedOutput: tc.expectedOutput || ''
     }))
     const res = await codeApi.run({ language, sourceCode: code, testCases })
     if (res.data.code === 200) {
-      runResults.value = (res.data.data.caseResults || []).map(r => ({ ...r, passed: r.passed }))
+      const data = res.data.data || {}
+      runCompileError.value = data.compileError || ''
+      runOverallStatus.value = data.status || ''
+      runResults.value = (data.caseResults || []).map(r => ({ ...r, passed: r.passed }))
     }
   } catch (e) {
     ElMessage.error('代码运行失败')

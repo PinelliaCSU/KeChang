@@ -70,6 +70,19 @@ public class FileProcessingService {
             if (!Files.exists(source)) {
                 throw BusinessException.notFound("文件不存在，无法生成预览");
             }
+            if (Files.size(source) == 0) {
+                throw BusinessException.badRequest("文件已损坏或为空，无法预览");
+            }
+            if ("docx".equals(ext) || "pptx".equals(ext) || "xlsx".equals(ext)) {
+                try (InputStream in = Files.newInputStream(source)) {
+                    byte[] header = in.readNBytes(4);
+                    if (header.length < 4
+                            || (header[0] & 0xff) != 0x50
+                            || (header[1] & 0xff) != 0x4b) {
+                        throw BusinessException.badRequest("Office 文件已损坏或格式不匹配，无法预览");
+                    }
+                }
+            }
             Path previewDir = uploadRoot().resolve("previews");
             Files.createDirectories(previewDir);
             String previewName = stripExtension(source.getFileName().toString()) + "_preview.pdf";
@@ -324,7 +337,11 @@ public class FileProcessingService {
                         previewDir.toString(),
                         source.toString()
                 ).redirectErrorStream(true).start();
-                if (!process.waitFor(60, TimeUnit.SECONDS) || process.exitValue() != 0) {
+                if (!process.waitFor(60, TimeUnit.SECONDS)) {
+                    process.destroyForcibly();
+                    continue;
+                }
+                if (process.exitValue() != 0) {
                     continue;
                 }
                 Path converted = previewDir.resolve(stripExtension(source.getFileName().toString()) + ".pdf");

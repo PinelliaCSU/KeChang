@@ -31,8 +31,9 @@
         <div ref="editorContainer" class="editor-container"></div>
 
         <!-- 运行结果 -->
-        <div v-if="showResults && runResults.length" class="run-results">
-            <CodeRunPanel :results="runResults" :loading="running" />
+        <div v-if="showResults && (runResults.length || compileError || overallStatus)" class="run-results">
+            <CodeRunPanel :results="runResults" :loading="running"
+                :compile-error="compileError" :overall-status="overallStatus" />
         </div>
     </div>
 </template>
@@ -53,6 +54,8 @@ const props = defineProps({
     showResults: { type: Boolean, default: false },
     runResults: { type: Array, default: () => [] },
     running: { type: Boolean, default: false },
+    compileError: { type: String, default: '' },
+    overallStatus: { type: String, default: '' },
     templateCode: { type: String, default: '' },
     allowLanguageSwitch: { type: Boolean, default: false }
 })

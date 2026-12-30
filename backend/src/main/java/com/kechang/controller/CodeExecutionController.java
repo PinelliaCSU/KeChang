@@ -7,6 +7,7 @@ import com.kechang.service.CodeExecutionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import jakarta.validation.Valid;
 
 /**
  * 代码执行控制器 — 处理在线编程代码运行和判题
@@ -22,7 +23,7 @@ public class CodeExecutionController {
      */
     @PostMapping("/api/code/run")
     @PreAuthorize("hasAnyAuthority('ROLE_STUDENT', 'ROLE_TEACHER')")
-    public Result<CodeRunResult> runCode(@RequestBody CodeRunRequest request) {
+    public Result<CodeRunResult> runCode(@Valid @RequestBody CodeRunRequest request) {
         CodeRunResult result = codeExecutionService.runCode(request);
         return Result.success(result);
     }
@@ -32,7 +33,7 @@ public class CodeExecutionController {
      */
     @PostMapping("/api/code/judge")
     @PreAuthorize("hasAnyAuthority('ROLE_STUDENT', 'ROLE_TEACHER')")
-    public Result<CodeRunResult> judgeCode(@RequestBody CodeRunRequest request) {
+    public Result<CodeRunResult> judgeCode(@Valid @RequestBody CodeRunRequest request) {
         if (request.getQuestionId() == null) {
             return Result.error(400, "判题需要指定题目ID");
         }
