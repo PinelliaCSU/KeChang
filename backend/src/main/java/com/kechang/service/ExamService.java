@@ -459,7 +459,20 @@ public class ExamService {
             record.setCheatCount(0);
             recordMapper.insert(record);
         }
-        return getExamDetail(examId, false);
+        ExamRecord current = recordMapper.selectOne(new LambdaQueryWrapper<ExamRecord>()
+                .eq(ExamRecord::getExamId, examId).eq(ExamRecord::getStudentId, studentId));
+        ExamVO vo = getExamDetail(examId, false);
+        LocalDateTime serverNow = LocalDateTime.now();
+        LocalDateTime deadline = exam.getEndTime();
+        if (exam.getDuration() != null && exam.getDuration() > 0 && current != null && current.getStartTime() != null) {
+            LocalDateTime durationDeadline = current.getStartTime().plusMinutes(exam.getDuration());
+            deadline = deadline == null ? durationDeadline : (deadline.isBefore(durationDeadline) ? deadline : durationDeadline);
+        }
+        long secondsRemaining = deadline == null
+                ? (exam.getDuration() != null ? exam.getDuration() * 60L : 7200L)
+                : java.time.Duration.between(serverNow, deadline).getSeconds();
+        vo.setSecondsRemaining((int) Math.max(0, secondsRemaining));
+        return vo;
     }
 
     @Transactional
@@ -637,12 +650,17 @@ public class ExamService {
                     vo.setIsCorrect(answer.getIsCorrect());
                     vo.setScore(answer.getScore());
                     vo.setMarkedBy(answer.getMarkedBy());
+                    if ("ROLE_STUDENT".equals(role) && record.getTotalScore() == null) {
+                        vo.setScore(null);
+                    }
                     if (question != null) {
                         vo.setQuestionType(question.getQuestionType());
                         vo.setQuestionContent(question.getContent());
                         vo.setOptions(question.getOptions());
-                        vo.setCorrectAnswer(question.getAnswer());
-                        vo.setAnalysis(question.getAnalysis());
+                        if (!"ROLE_STUDENT".equals(role)) {
+                            vo.setCorrectAnswer(question.getAnswer());
+                            vo.setAnalysis(question.getAnalysis());
+                        }
                         vo.setQuestionScore(paperQuestion != null ? paperQuestion.getQuestionScore() : question.getScore());
                     }
                     return vo;

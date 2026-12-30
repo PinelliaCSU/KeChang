@@ -24,6 +24,7 @@ public class ExamVO {
     private Double passScore;
     private String status;
     private Integer allowRetry;
+    private Integer secondsRemaining;
 
     // 学生视角：不返回题目答案
     // 教师视角：返回完整题目含答案

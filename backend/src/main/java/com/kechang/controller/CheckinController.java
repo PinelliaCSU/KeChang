@@ -10,6 +10,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
+import jakarta.validation.Valid;
 
 import java.util.List;
 import java.util.Map;
@@ -53,7 +54,7 @@ public class CheckinController {
 
     @PostMapping
     @PreAuthorize("hasAuthority('ROLE_TEACHER')")
-    public Result<Map<String, Object>> create(@RequestBody CheckinCreateDTO dto) {
+    public Result<Map<String, Object>> create(@Valid @RequestBody CheckinCreateDTO dto) {
         return Result.success(checkinService.create(dto, getUserId()));
     }
 

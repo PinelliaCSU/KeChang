@@ -12,6 +12,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
+import jakarta.validation.Valid;
 
 /**
  * 用户认证控制器
@@ -62,7 +63,7 @@ public class AuthController {
      * 更新个人资料
      */
     @PutMapping("/profile")
-    public Result<Void> updateProfile(@RequestBody ProfileDTO dto) {
+    public Result<Void> updateProfile(@Valid @RequestBody ProfileDTO dto) {
         Long userId = (Long) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
         authService.updateProfile(userId, dto);
         return Result.success();

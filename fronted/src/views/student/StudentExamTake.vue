@@ -125,7 +125,9 @@ onMounted(async () => {
       exam.value = data
       questions.value = data.questions || []
       initializeAnswerState()
-      remaining.value = (data.duration || 120) * 60
+      remaining.value = data.secondsRemaining != null
+        ? data.secondsRemaining
+        : (data.duration || 120) * 60
       startTimer()
     }
   } catch (e) { router.back() }

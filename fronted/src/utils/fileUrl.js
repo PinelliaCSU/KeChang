@@ -16,6 +16,12 @@ export const resolveFileUrl = (url) => {
   const value = String(url).trim()
   if (/^(https?:|blob:|data:)/i.test(value)) return value
   const cleanPath = value.startsWith('/') ? value : `/${value}`
+  if (cleanPath.startsWith('/uploads/')) {
+    const token = localStorage.getItem('token')
+    const params = new URLSearchParams({ url: cleanPath })
+    if (token) params.set('token', token)
+    return `${backendOrigin()}/api/files?${params.toString()}`
+  }
   return `${backendOrigin()}${encodeURI(cleanPath)}`
 }
 
