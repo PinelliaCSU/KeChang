@@ -6,6 +6,8 @@ import com.kechang.entity.VideoAnnotation;
 import com.kechang.mapper.VideoAnnotationMapper;
 import com.kechang.mapper.CourseResourceMapper;
 import com.kechang.mapper.CourseStudentMapper;
+import com.kechang.mapper.CourseMapper;
+import com.kechang.entity.Course;
 import com.kechang.entity.CourseResource;
 import com.kechang.entity.CourseStudent;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +31,7 @@ public class VideoAnnotationService {
     private final VideoAnnotationMapper videoAnnotationMapper;
     private final CourseResourceMapper courseResourceMapper;
     private final CourseStudentMapper courseStudentMapper;
+    private final CourseMapper courseMapper;
 
     public List<Map<String, Object>> list(Long userId, String fileKey) {
         checkStudentCanAccessFile(userId, fileKey);
@@ -101,6 +104,10 @@ public class VideoAnnotationService {
                         .eq(CourseResource::getFileUrl, fileKey)
                         .last("limit 1"));
         if (resource == null) {
+            throw BusinessException.forbidden("无权对该文件使用视频批注");
+        }
+        Course course = courseMapper.selectById(resource.getCourseId());
+        if (course != null && userId.equals(course.getTeacherId())) {
             return;
         }
         Long count = courseStudentMapper.selectCount(

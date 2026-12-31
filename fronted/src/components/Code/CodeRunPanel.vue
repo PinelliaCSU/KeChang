@@ -20,6 +20,10 @@
                 <div class="error-label">编译诊断：</div>
                 <pre class="error-content">{{ compileError }}</pre>
             </div>
+            <div v-else-if="compileWarning" class="compile-warning">
+                <div class="error-label">编译警告（不影响运行）：</div>
+                <pre class="error-content">{{ compileWarning }}</pre>
+            </div>
             <div v-else-if="overallStatus && overallStatus !== 'AC'" class="compile-error">
                 <div class="error-label">判题状态：{{ overallStatus }}</div>
             </div>
@@ -79,6 +83,7 @@ const props = defineProps({
     results: { type: Array, default: () => [] },
     loading: { type: Boolean, default: false },
     compileError: { type: String, default: '' },
+    compileWarning: { type: String, default: '' },
     overallStatus: { type: String, default: '' }
 })
 
@@ -148,6 +153,12 @@ const summaryText = computed(() => {
 .compile-error {
     padding: 10px 16px;
     background: #fef2f2;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.compile-warning {
+    padding: 10px 16px;
+    background: #fffbeb;
     border-bottom: 1px solid var(--el-border-color-lighter);
 }
 

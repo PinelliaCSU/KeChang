@@ -133,7 +133,7 @@
               ans.questionScore || 0 }}分)</span>
           </div>
           <div v-if="ans.options" style="color:#909399;font-size:13px;margin:4px 0">
-            选项: {{ JSON.parse(ans.options || '[]').join(' | ') }}
+            选项: {{ formatQuestionOptions(ans.options) }}
           </div>
           <div class="answer-row">
             <span>学生答案：<b :style="{ color: ans.isCorrect === 1 ? 'var(--bio-primary)' : '#f56c6c' }">{{ ans.studentAnswer || '未作答'
@@ -169,6 +169,7 @@ import { ref, reactive, onMounted, computed, nextTick } from 'vue'
 import { examApi, courseApi } from '@/api'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computeStatus, statusTagType } from '@/utils/status'
+import { formatQuestionOptions } from '@/utils/options'
 import { usePagination } from '@/composables/usePagination'
 import PaginationWrapper from '@/components/PaginationWrapper.vue'
 

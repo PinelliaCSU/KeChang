@@ -136,12 +136,13 @@ public class CodeExecutionService {
             Files.writeString(sourcePath, sourceCode, StandardCharsets.UTF_8);
 
             // 编译（C / C++），SQL 和 Python 无需编译
-            String compileError = null;
+            String compileWarning = null;
             if ("c".equals(language) || "cpp".equals(language)) {
-                compileError = compileCode(workDir, image, fileName, language);
-                if (compileError != null) {
-                    return buildCEResult(compileError, testCases.size());
+                CompileOutcome outcome = compileCode(workDir, image, fileName, language);
+                if (outcome.failed()) {
+                    return buildCEResult(outcome.message(), testCases.size());
                 }
+                compileWarning = outcome.warning();
             }
 
             // 逐个用例执行
@@ -167,20 +168,12 @@ public class CodeExecutionService {
                 }
             }
 
-            String status = (passed == testCases.size()) ? "AC" : "WA";
-            for (CodeRunResult.CaseResult cr : caseResults) {
-                if ("TLE".equals(cr.getStatus())) {
-                    status = "TLE";
-                    break;
-                }
-                if ("RE".equals(cr.getStatus())) {
-                    status = "RE";
-                }
-            }
+            String status = aggregateStatus(caseResults, passed, testCases.size());
             return CodeRunResult.builder()
                     .status(status)
                     .passedCases(passed)
                     .totalCases(testCases.size())
+                    .compileWarning(compileWarning)
                     .maxTime(maxTime)
                     .maxMemory(maxMemory)
                     .caseResults(caseResults)
@@ -198,7 +191,7 @@ public class CodeExecutionService {
     }
 
     // ==================== 编译 ====================
-    private String compileCode(String workDir, String image, String fileName, String language) {
+    private CompileOutcome compileCode(String workDir, String image, String fileName, String language) {
         String compiler = "c".equals(language) ? "gcc" : "g++";
         String codeDir = containerCodeDir(workDir);
         String compileCmd = String.format(
@@ -207,24 +200,46 @@ public class CodeExecutionService {
 
         int exitCode = runDocker(workDir, image, "sh", "-c", compileCmd, String.valueOf(COMPILE_TIMEOUT));
 
+        String output = "";
         try {
             Path errorFile = Path.of(workDir, "compile_error.txt");
             if (Files.exists(errorFile)) {
-                String error = Files.readString(errorFile, StandardCharsets.UTF_8).trim();
-                if (!error.isEmpty()) {
-                    return error;
-                }
+                output = Files.readString(errorFile, StandardCharsets.UTF_8).trim();
             }
         } catch (IOException ignored) {
         }
 
-        // 检查编译产物是否存在
         Path program = Path.of(workDir, "program");
-        if (exitCode != 0 || !Files.exists(program)) {
-            return "编译失败，退出码: " + exitCode;
-        }
+        return buildCompileOutcome(exitCode, Files.exists(program), output);
+    }
 
-        return null; // 编译成功
+    static CompileOutcome buildCompileOutcome(int exitCode, boolean programExists, String output) {
+        String diagnostic = output == null ? "" : output.trim();
+        if (exitCode != 0 || !programExists) {
+            String message = diagnostic.isEmpty() ? "编译失败，退出码: " + exitCode : diagnostic;
+            return new CompileOutcome(true, message, null);
+        }
+        // gcc 编译成功时 stderr 中可能只有警告，不能据此判定为 CE。
+        return new CompileOutcome(false, null, diagnostic.isEmpty() ? null : diagnostic);
+    }
+
+    static String aggregateStatus(List<CodeRunResult.CaseResult> caseResults, int passed, int total) {
+        if (total > 0 && passed == total) {
+            return "AC";
+        }
+        String status = "WA";
+        for (CodeRunResult.CaseResult cr : caseResults) {
+            if ("TLE".equals(cr.getStatus())) {
+                return "TLE";
+            }
+            if ("RE".equals(cr.getStatus())) {
+                status = "RE";
+            }
+        }
+        return status;
+    }
+
+    record CompileOutcome(boolean failed, String message, String warning) {
     }
 
     // ==================== 单用例执行 ====================

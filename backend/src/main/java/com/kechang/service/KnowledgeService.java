@@ -2,12 +2,15 @@ package com.kechang.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.kechang.common.BusinessException;
 import com.kechang.common.PageResult;
+import com.kechang.entity.Course;
 import com.kechang.entity.KnowledgeArticle;
 import com.kechang.entity.LearningNote;
 import com.kechang.entity.Question;
 import com.kechang.entity.StudentMaterial;
 import com.kechang.entity.StudentWrongQuestion;
+import com.kechang.mapper.CourseMapper;
 import com.kechang.mapper.KnowledgeArticleMapper;
 import com.kechang.mapper.LearningNoteMapper;
 import com.kechang.mapper.StudentMaterialMapper;
@@ -15,6 +18,7 @@ import com.kechang.mapper.StudentWrongQuestionMapper;
 import com.kechang.util.HtmlSanitizer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -30,6 +34,7 @@ public class KnowledgeService {
     private final LearningNoteMapper noteMapper;
     private final StudentMaterialMapper materialMapper;
     private final StudentWrongQuestionMapper wrongQuestionMapper;
+    private final CourseMapper courseMapper;
 
     // ==================== 知识库文章 ====================
     public PageResult<KnowledgeArticle> listArticles(int page, int size, String keyword) {
@@ -65,26 +70,56 @@ public class KnowledgeService {
     }
 
     public void createNote(LearningNote n) {
+        if (!StringUtils.hasText(n.getTitle())) {
+            throw BusinessException.badRequest("笔记标题不能为空");
+        }
+        n.setTitle(n.getTitle().trim());
         n.setContent(HtmlSanitizer.sanitize(n.getContent()));
         noteMapper.insert(n);
     }
 
-    public void updateNote(Long id, LearningNote n) {
-        n.setId(id);
-        n.setContent(HtmlSanitizer.sanitize(n.getContent()));
-        noteMapper.updateById(n);
+    public void updateNote(Long id, LearningNote n, Long studentId) {
+        LearningNote exist = requireOwnedNote(id, studentId);
+        LearningNote update = new LearningNote();
+        update.setId(exist.getId());
+        if (n.getTitle() != null) {
+            if (!StringUtils.hasText(n.getTitle())) {
+                throw BusinessException.badRequest("笔记标题不能为空");
+            }
+            update.setTitle(n.getTitle().trim());
+        }
+        if (n.getContent() != null) {
+            update.setContent(HtmlSanitizer.sanitize(n.getContent()));
+        }
+        update.setCourseId(n.getCourseId());
+        update.setChapterId(n.getChapterId());
+        update.setVideoTimestamp(n.getVideoTimestamp());
+        if (n.getIsPublic() != null) {
+            update.setIsPublic(n.getIsPublic());
+        }
+        noteMapper.updateById(update);
     }
 
-    public void deleteNote(Long id) {
+    public void deleteNote(Long id, Long studentId) {
+        requireOwnedNote(id, studentId);
         noteMapper.deleteById(id);
     }
 
-    public void togglePublic(Long id) {
-        LearningNote n = noteMapper.selectById(id);
-        if (n != null) {
-            n.setIsPublic(n.getIsPublic() == 1 ? 0 : 1);
-            noteMapper.updateById(n);
+    public void togglePublic(Long id, Long studentId) {
+        LearningNote n = requireOwnedNote(id, studentId);
+        n.setIsPublic(n.getIsPublic() != null && n.getIsPublic() == 1 ? 0 : 1);
+        noteMapper.updateById(n);
+    }
+
+    private LearningNote requireOwnedNote(Long id, Long studentId) {
+        LearningNote note = noteMapper.selectById(id);
+        if (note == null) {
+            throw BusinessException.notFound("笔记不存在");
         }
+        if (studentId == null || !studentId.equals(note.getStudentId())) {
+            throw BusinessException.forbidden("无权操作他人的学习笔记");
+        }
+        return note;
     }
 
     // ==================== 我的资料 ====================
@@ -105,6 +140,10 @@ public class KnowledgeService {
     }
 
     public void createMaterial(StudentMaterial material) {
+        validateMaterialCourse(material.getCourseId());
+        if (!StringUtils.hasText(material.getTitle())) {
+            throw BusinessException.badRequest("资料标题不能为空");
+        }
         materialMapper.insert(material);
     }
 
@@ -113,8 +152,20 @@ public class KnowledgeService {
         if (exist == null || !exist.getStudentId().equals(studentId)) {
             return;
         }
+        validateMaterialCourse(material.getCourseId());
         material.setId(id);
+        material.setStudentId(studentId);
         materialMapper.updateById(material);
+    }
+
+    private void validateMaterialCourse(Long courseId) {
+        if (courseId == null) {
+            return;
+        }
+        Course course = courseMapper.selectById(courseId);
+        if (course == null || (course.getIsDeleted() != null && course.getIsDeleted() == 1)) {
+            throw BusinessException.notFound("课程不存在或已删除");
+        }
     }
 
     public void deleteMaterial(Long id, Long studentId) {

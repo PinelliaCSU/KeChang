@@ -246,10 +246,19 @@ public class GradeService {
             if (score != null) {
                 double full = assignment.getTotalScore() != null && assignment.getTotalScore() > 0
                         ? assignment.getTotalScore() : 100.0;
-                scores.add(score * 100.0 / full);
+                scores.add(toScoreOutOf100(score, full));
             }
         }
         return average(scores);
+    }
+
+    /**
+     * 将原始得分折算为百分制，并限制在 [0,100] 内，避免异常高分穿透到课程总评。
+     */
+    static double toScoreOutOf100(double score, double fullScore) {
+        double full = fullScore > 0 ? fullScore : 100.0;
+        double normalized = score * 100.0 / full;
+        return Math.max(0.0, Math.min(100.0, normalized));
     }
 
     private Double calculateExamAverage(Long courseId, Long studentId) {
@@ -266,22 +275,24 @@ public class GradeService {
             ExamPaper paper = examPaperMapper.selectById(exam.getPaperId());
             double full = paper != null && paper.getTotalScore() != null && paper.getTotalScore() > 0
                     ? paper.getTotalScore() : 100.0;
-            scores.add(record.getTotalScore() * 100.0 / full);
+            scores.add(toScoreOutOf100(record.getTotalScore(), full));
         }
         return average(scores);
     }
 
-    private Double calculateTotal(Double examAvg, Double assignmentAvg) {
+    static Double calculateTotal(Double examAvg, Double assignmentAvg) {
         if (examAvg == null && assignmentAvg == null) {
             return null;
         }
+        double total;
         if (examAvg == null) {
-            return assignmentAvg;
+            total = assignmentAvg;
+        } else if (assignmentAvg == null) {
+            total = examAvg;
+        } else {
+            total = examAvg * 0.6 + assignmentAvg * 0.4;
         }
-        if (assignmentAvg == null) {
-            return examAvg;
-        }
-        return examAvg * 0.6 + assignmentAvg * 0.4;
+        return Math.max(0.0, Math.min(100.0, total));
     }
 
     private boolean hasAnyGrade(GradeCourse grade) {

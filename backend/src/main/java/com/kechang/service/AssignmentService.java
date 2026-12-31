@@ -253,7 +253,7 @@ public class AssignmentService {
         if ((effectiveUrl == null || effectiveUrl.isEmpty()) && attachmentUrls != null && !attachmentUrls.isEmpty()) {
             effectiveUrl = attachmentUrls.get(0);
         }
-        boolean hasContent = content != null && !content.trim().isEmpty();
+        boolean hasContent = hasMeaningfulContent(content);
         boolean hasAttachment = (effectiveUrl != null && !effectiveUrl.trim().isEmpty())
                 || (attachmentUrls != null && attachmentUrls.stream().anyMatch(url -> url != null && !url.trim().isEmpty()));
         if (!hasContent && !hasAttachment) {
@@ -546,6 +546,21 @@ public class AssignmentService {
                 throw BusinessException.forbidden("请先加入课程后再查看作业");
             }
         }
+    }
+
+    static boolean hasMeaningfulContent(String content) {
+        if (content == null) {
+            return false;
+        }
+        String text = content;
+        if (content.contains("<") && content.contains(">")) {
+            try {
+                text = org.jsoup.Jsoup.parse(content).text();
+            } catch (Exception ignored) {
+                text = content;
+            }
+        }
+        return !text.replace("\u00a0", " ").trim().isEmpty();
     }
 
     private void increaseCourseProgress(Long courseId, Long studentId, double delta) {

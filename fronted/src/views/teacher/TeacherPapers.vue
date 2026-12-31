@@ -240,7 +240,7 @@
               type="warning">{{
                 q.score }}分</el-tag></p>
           <p v-if="q.options" style="color:#909399;font-size:13px">
-            选项: {{ JSON.parse(q.options || '[]').join(' | ') }}
+            选项: {{ formatQuestionOptions(q.options) }}
           </p>
           <p style="color:var(--bio-primary);font-size:13px">答案: {{ q.answer }}</p>
         </div>
@@ -254,6 +254,7 @@
 import { ref, reactive, onMounted, computed, watch, nextTick } from 'vue'
 import { examApi, courseApi } from '@/api'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { formatQuestionOptions } from '@/utils/options'
 import { usePagination } from '@/composables/usePagination'
 import PaginationWrapper from '@/components/PaginationWrapper.vue'
 

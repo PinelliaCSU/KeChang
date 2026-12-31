@@ -36,6 +36,8 @@ import java.util.stream.Collectors;
 public class ExamService {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    /** 客户端倒计时截断与网络延迟补偿，仅用于自动交卷边界，不放行明显超时提交。 */
+    static final long SUBMIT_GRACE_SECONDS = 3;
 
     private final QuestionMapper questionMapper;
     private final ExamPaperMapper paperMapper;
@@ -75,15 +77,36 @@ public class ExamService {
     }
 
     public void createQuestion(Question q) {
+        if (q.getCourseId() != null && q.getCreateBy() != null) {
+            checkCourseOwner(q.getCourseId(), q.getCreateBy());
+        }
         questionMapper.insert(q);
     }
 
-    public void updateQuestion(Long id, Question q) {
+    public void updateQuestion(Long id, Question q, Long teacherId) {
+        Question exist = questionMapper.selectById(id);
+        if (exist == null) {
+            throw BusinessException.notFound("题目不存在");
+        }
+        if (exist.getCreateBy() != null && !exist.getCreateBy().equals(teacherId)) {
+            throw BusinessException.forbidden("只能编辑自己创建的题目");
+        }
+        if (q.getCourseId() != null) {
+            checkCourseOwner(q.getCourseId(), teacherId);
+        }
         q.setId(id);
+        q.setCreateBy(exist.getCreateBy());
         questionMapper.updateById(q);
     }
 
-    public void deleteQuestion(Long id) {
+    public void deleteQuestion(Long id, Long teacherId) {
+        Question exist = questionMapper.selectById(id);
+        if (exist == null) {
+            throw BusinessException.notFound("题目不存在");
+        }
+        if (exist.getCreateBy() != null && !exist.getCreateBy().equals(teacherId)) {
+            throw BusinessException.forbidden("只能删除自己创建的题目");
+        }
         questionMapper.deleteById(id);
     }
 
@@ -100,6 +123,7 @@ public class ExamService {
 
     @Transactional
     public void createPaper(PaperCreateDTO dto, Long teacherId) {
+        checkCourseOwner(dto.getCourseId(), teacherId);
         // 应用默认值
         double totalScore = dto.getTotalScore() != null ? dto.getTotalScore() : 100.0;
         int duration = dto.getDuration() != null ? dto.getDuration() : 120;
@@ -117,6 +141,21 @@ public class ExamService {
                     .sum();
             if (Math.abs(totalScore - questionSum) > 0.01) {
                 totalScore = questionSum;
+            }
+            if (totalScore <= 0 || totalScore > 100) {
+                throw BusinessException.badRequest("试卷题目分值合计必须在 0 到 100 之间");
+            }
+            if (passScore > totalScore) {
+                throw BusinessException.badRequest("及格分不能大于试卷总分");
+            }
+            for (PaperCreateDTO.PaperQuestionItem item : dto.getQuestions()) {
+                Question question = item.getQuestionId() == null ? null : questionMapper.selectById(item.getQuestionId());
+                if (question == null) {
+                    throw BusinessException.badRequest("试卷包含不存在的题目");
+                }
+                if (question.getCourseId() != null && !question.getCourseId().equals(dto.getCourseId())) {
+                    throw BusinessException.badRequest("试卷包含不属于该课程的题目");
+                }
             }
         }
 
@@ -255,16 +294,27 @@ public class ExamService {
         return vo;
     }
 
-    public void deletePaper(Long id) {
+    public void deletePaper(Long id, Long teacherId) {
+        ExamPaper paper = paperMapper.selectById(id);
+        if (paper == null) {
+            throw BusinessException.notFound("试卷不存在");
+        }
+        checkCourseOwner(paper.getCourseId(), teacherId);
         paperMapper.deleteById(id);
     }
 
     // ==================== 考试安排 ====================
     public PageResult<ExamListVO> getExamList(int page, int size, Long courseId) {
-        return getExamList(page, size, courseId, null, null);
+        return getExamList(page, size, courseId, null, null, null);
     }
 
     public PageResult<ExamListVO> getExamList(int page, int size, Long courseId, Long currentUserId, String role) {
+        return getExamList(page, size, courseId, currentUserId, role, null);
+    }
+
+    public PageResult<ExamListVO> getExamList(int page, int size, Long courseId, Long currentUserId, String role,
+            String status) {
+        page = Math.max(1, page);
         LambdaQueryWrapper<Exam> w = new LambdaQueryWrapper<>();
         if (courseId != null) {
             w.eq(Exam::getCourseId, courseId);
@@ -288,46 +338,77 @@ public class ExamService {
             w.in(Exam::getCourseId, courseIds);
         }
         w.orderByDesc(Exam::getStartTime);
+        if (StringUtils.hasText(status) && "ROLE_STUDENT".equals(role) && currentUserId != null) {
+            List<ExamListVO> all = examMapper.selectList(w).stream()
+                    .map(e -> toExamListVO(e, currentUserId, role))
+                    .filter(vo -> status.equals(studentFilterKey(vo, LocalDateTime.now())))
+                    .collect(Collectors.toList());
+            int from = Math.min(all.size(), (page - 1) * size);
+            int to = Math.min(all.size(), from + size);
+            return PageResult.of(new ArrayList<>(all.subList(from, to)), all.size(), page, size);
+        }
         Page<Exam> p = examMapper.selectPage(new Page<>(page, size), w);
-        List<ExamListVO> vos = p.getRecords().stream().map(e -> {
-            ExamListVO vo = new ExamListVO();
-            vo.setId(e.getId());
-            vo.setExamName(e.getExamName());
-            vo.setPaperId(e.getPaperId());
-            vo.setCourseId(e.getCourseId());
-            vo.setStartTime(e.getStartTime());
-            vo.setEndTime(e.getEndTime());
-            vo.setDuration(e.getDuration());
-            // 根据时间自动计算状态
-            vo.setStatus(computeStatus(e.getStartTime(), e.getEndTime()));
-            vo.setAllowRetry(e.getAllowRetry());
-            vo.setCreateTime(e.getCreateTime());
-            if ("ROLE_STUDENT".equals(role) && currentUserId != null) {
-                ExamRecord record = recordMapper.selectOne(new LambdaQueryWrapper<ExamRecord>()
-                        .eq(ExamRecord::getExamId, e.getId())
-                        .eq(ExamRecord::getStudentId, currentUserId));
-                if (record != null) {
-                    vo.setRecordId(record.getId());
-                    vo.setSubmitted(record.getIsSubmitted());
-                    vo.setTotalScore(record.getTotalScore());
-                    vo.setPassStatus(record.getPassStatus());
-                    if (record.getIsSubmitted() != null && record.getIsSubmitted() == 1
-                            && record.getTotalScore() != null
-                            && "已结束".equals(vo.getStatus())) {
-                        vo.setStatus("已出分");
-                    }
-                } else {
-                    vo.setSubmitted(0);
-                }
-            }
-            // 查询课程名称
-            Course course = courseMapper.selectById(e.getCourseId());
-            if (course != null) {
-                vo.setCourseName(course.getCourseName());
-            }
-            return vo;
-        }).collect(Collectors.toList());
+        List<ExamListVO> vos = p.getRecords().stream()
+                .map(e -> toExamListVO(e, currentUserId, role))
+                .collect(Collectors.toList());
         return PageResult.of(vos, p.getTotal(), page, size);
+    }
+
+    private ExamListVO toExamListVO(Exam e, Long currentUserId, String role) {
+        ExamListVO vo = new ExamListVO();
+        vo.setId(e.getId());
+        vo.setExamName(e.getExamName());
+        vo.setPaperId(e.getPaperId());
+        vo.setCourseId(e.getCourseId());
+        vo.setStartTime(e.getStartTime());
+        vo.setEndTime(e.getEndTime());
+        vo.setDuration(e.getDuration());
+        // 根据时间自动计算状态
+        vo.setStatus(computeStatus(e.getStartTime(), e.getEndTime()));
+        vo.setAllowRetry(e.getAllowRetry());
+        vo.setCreateTime(e.getCreateTime());
+        if ("ROLE_STUDENT".equals(role) && currentUserId != null) {
+            ExamRecord record = recordMapper.selectOne(new LambdaQueryWrapper<ExamRecord>()
+                    .eq(ExamRecord::getExamId, e.getId())
+                    .eq(ExamRecord::getStudentId, currentUserId));
+            if (record != null) {
+                vo.setRecordId(record.getId());
+                vo.setSubmitted(record.getIsSubmitted());
+                vo.setTotalScore(record.getTotalScore());
+                vo.setPassStatus(record.getPassStatus());
+                if (record.getIsSubmitted() != null && record.getIsSubmitted() == 1
+                        && record.getTotalScore() != null
+                        && "已结束".equals(vo.getStatus())) {
+                    vo.setStatus("已出分");
+                }
+            } else {
+                vo.setSubmitted(0);
+            }
+        }
+        // 查询课程名称
+        Course course = courseMapper.selectById(e.getCourseId());
+        if (course != null) {
+            vo.setCourseName(course.getCourseName());
+        }
+        return vo;
+    }
+
+    static String studentFilterKey(ExamListVO vo, LocalDateTime now) {
+        if (Integer.valueOf(1).equals(vo.getSubmitted())) {
+            boolean inWindow = (vo.getStartTime() == null || !vo.getStartTime().isAfter(now))
+                    && (vo.getEndTime() == null || !vo.getEndTime().isBefore(now));
+            if (Integer.valueOf(1).equals(vo.getAllowRetry()) && inWindow) {
+                return "ongoing";
+            }
+            return "submitted";
+        }
+        if (vo.getStartTime() != null && vo.getStartTime().isAfter(now)) {
+            return "pending";
+        }
+        if (vo.getEndTime() != null && vo.getEndTime().isBefore(now)) {
+            return "ended";
+        }
+        return "ongoing";
     }
 
     public void createExam(Exam exam, Long teacherId) {
@@ -491,16 +572,34 @@ public class ExamService {
             throw BusinessException.badRequest("已提交过该考试");
         }
         LocalDateTime now = LocalDateTime.now();
-        if (exam.getEndTime() != null && now.isAfter(exam.getEndTime())) {
+        if (exam.getEndTime() != null && now.isAfter(exam.getEndTime().plusSeconds(SUBMIT_GRACE_SECONDS))) {
             throw BusinessException.badRequest("考试已结束，不能交卷");
         }
         if (exam.getDuration() != null && exam.getDuration() > 0 && record.getStartTime() != null
-                && now.isAfter(record.getStartTime().plusMinutes(exam.getDuration()))) {
+                && now.isAfter(record.getStartTime().plusMinutes(exam.getDuration()).plusSeconds(SUBMIT_GRACE_SECONDS))) {
             throw BusinessException.badRequest("考试答题时间已超过规定时长");
         }
-        Set<Long> paperQuestionIds = paperQuestionMapper.selectList(
-                        new LambdaQueryWrapper<ExamPaperQuestion>().eq(ExamPaperQuestion::getPaperId, exam.getPaperId()))
-                .stream().map(ExamPaperQuestion::getQuestionId).collect(Collectors.toSet());
+        List<ExamPaperQuestion> paperQuestions = paperQuestionMapper.selectList(
+                new LambdaQueryWrapper<ExamPaperQuestion>().eq(ExamPaperQuestion::getPaperId, exam.getPaperId()));
+        Set<Long> paperQuestionIds = paperQuestions.stream()
+                .map(ExamPaperQuestion::getQuestionId).collect(Collectors.toSet());
+        boolean paperHasSubjective = paperQuestionIds.stream()
+                .map(questionMapper::selectById)
+                .anyMatch(q -> q != null && "ESSAY".equals(q.getQuestionType()));
+        Map<Long, ExamSubmitDTO.AnswerItem> uniqueAnswers = new LinkedHashMap<>();
+        if (dto.getAnswers() != null) {
+            for (ExamSubmitDTO.AnswerItem ans : dto.getAnswers()) {
+                if (ans == null || ans.getQuestionId() == null || !paperQuestionIds.contains(ans.getQuestionId())) {
+                    throw BusinessException.badRequest("提交了不属于当前试卷的题目");
+                }
+                if (uniqueAnswers.putIfAbsent(ans.getQuestionId(), ans) != null) {
+                    throw BusinessException.badRequest("同一题目不能重复提交");
+                }
+            }
+        }
+        ExamPaper paper = paperMapper.selectById(exam.getPaperId());
+        double paperFullScore = paper != null && paper.getTotalScore() != null && paper.getTotalScore() > 0
+                ? paper.getTotalScore() : 100.0;
 
         record.setSubmitTime(LocalDateTime.now());
         record.setIsSubmitted(1);
@@ -510,11 +609,8 @@ public class ExamService {
         // 保存答案并自动判客观题
         double totalScore = 0;
         boolean hasSubjective = false;
-        if (dto.getAnswers() != null) {
-            for (ExamSubmitDTO.AnswerItem ans : dto.getAnswers()) {
-                if (ans == null || ans.getQuestionId() == null || !paperQuestionIds.contains(ans.getQuestionId())) {
-                    throw BusinessException.badRequest("提交了不属于当前试卷的题目");
-                }
+        {
+            for (ExamSubmitDTO.AnswerItem ans : uniqueAnswers.values()) {
                 Question q = questionMapper.selectById(ans.getQuestionId());
                 String studentAnswer = normalizeSubmittedAnswer(ans.getAnswer());
                 ExamRecordAnswer a = new ExamRecordAnswer();
@@ -596,12 +692,17 @@ public class ExamService {
                 }
             }
         }
-        totalScore = Math.max(0, Math.min(100, totalScore));
-        record.setTotalScore(hasSubjective ? null : totalScore);
+        hasSubjective = hasSubjective || paperHasSubjective;
+        totalScore = Math.max(0, Math.min(paperFullScore, totalScore));
         // 判断及格
-        ExamPaper paper = paperMapper.selectById(exam.getPaperId());
-        double passScore = paper != null ? paper.getPassScore() : 60.0;
-        record.setPassStatus(hasSubjective ? 0 : (totalScore >= passScore ? 1 : 0));
+        double passScore = paper != null && paper.getPassScore() != null ? paper.getPassScore() : 60.0;
+        if (hasSubjective) {
+            record.setTotalScore(null);
+            record.setPassStatus(null);
+        } else {
+            record.setTotalScore(totalScore);
+            record.setPassStatus(totalScore >= passScore ? 1 : 0);
+        }
         recordMapper.updateById(record);
         gradeService.recalculateGrade(exam.getCourseId(), studentId);
         increaseCourseProgress(exam.getCourseId(), studentId, 15.0);
@@ -701,11 +802,13 @@ public class ExamService {
         Double total = answerMapper.selectList(new LambdaQueryWrapper<ExamRecordAnswer>()
                 .eq(ExamRecordAnswer::getRecordId, recordId))
                 .stream().mapToDouble(a -> a.getScore() != null ? a.getScore() : 0).sum();
-        total = Math.max(0, Math.min(100, total));
+        ExamPaper paper = exam != null ? paperMapper.selectById(exam.getPaperId()) : null;
+        double fullScore = paper != null && paper.getTotalScore() != null && paper.getTotalScore() > 0
+                ? paper.getTotalScore() : 100.0;
+        total = Math.max(0, Math.min(fullScore, total));
         if (record != null) {
             record.setTotalScore(total);
-            ExamPaper paper = exam != null ? paperMapper.selectById(exam.getPaperId()) : null;
-            double passScore = paper != null ? paper.getPassScore() : 60.0;
+            double passScore = paper != null && paper.getPassScore() != null ? paper.getPassScore() : 60.0;
             record.setPassStatus(total >= passScore ? 1 : 0);
             recordMapper.updateById(record);
             if (exam != null) {
@@ -758,10 +861,12 @@ public class ExamService {
         Double total = answerMapper.selectList(new LambdaQueryWrapper<ExamRecordAnswer>()
                 .eq(ExamRecordAnswer::getRecordId, recordId))
                 .stream().mapToDouble(a -> a.getScore() != null ? a.getScore() : 0).sum();
-        total = Math.max(0, Math.min(100, total));
-        record.setTotalScore(total);
         ExamPaper paper = exam != null ? paperMapper.selectById(exam.getPaperId()) : null;
-        double passScore = paper != null ? paper.getPassScore() : 60.0;
+        double fullScore = paper != null && paper.getTotalScore() != null && paper.getTotalScore() > 0
+                ? paper.getTotalScore() : 100.0;
+        total = Math.max(0, Math.min(fullScore, total));
+        record.setTotalScore(total);
+        double passScore = paper != null && paper.getPassScore() != null ? paper.getPassScore() : 60.0;
         record.setPassStatus(total >= passScore ? 1 : 0);
         recordMapper.updateById(record);
         if (exam != null) {

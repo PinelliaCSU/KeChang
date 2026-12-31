@@ -323,7 +323,14 @@ const uploadAttachment = async ({ file }) => {
 const openSubmit = (task) => {
   currentTask.value = task
   reportForm.content = task.reportContent || ''
-  reportForm.files = []
+  // 编辑未评分报告时回填已有附件，避免仅修改正文就把原有附件清空
+  reportForm.files = task.myReportId && Array.isArray(task.attachments)
+    ? task.attachments.map(att => ({
+      url: att.fileUrl,
+      name: att.fileName || (att.fileUrl || '').split('/').pop(),
+      size: att.fileSize || 0
+    }))
+    : []
   submitDialogVisible.value = true
 }
 
@@ -336,7 +343,7 @@ const submitReport = async () => {
   try {
     await trainingApi.submitReport(currentTask.value.id, {
       content: reportForm.content,
-      attachmentUrl: reportForm.files.length > 0 ? reportForm.files[0].url : currentTask.value.reportAttachmentUrl || '',
+      attachmentUrl: reportForm.files.length > 0 ? reportForm.files[0].url : '',
       attachmentUrls: reportForm.files.map(f => f.url),
       attachmentNames: reportForm.files.map(f => f.name),
       attachmentSizes: reportForm.files.map(f => f.size)

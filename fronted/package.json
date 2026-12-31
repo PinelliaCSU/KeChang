@@ -7,7 +7,8 @@
         "dev": "vite --mode development",
         "dev:host": "vite --mode development --host 0.0.0.0",
         "build": "vite build",
-        "preview": "vite preview"
+        "preview": "vite preview",
+        "test": "node --test tests/*.test.mjs"
     },
     "dependencies": {
         "@element-plus/icons-vue": "^2.3.1",

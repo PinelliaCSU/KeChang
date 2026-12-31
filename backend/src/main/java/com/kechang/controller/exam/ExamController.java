@@ -23,7 +23,6 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
 import jakarta.validation.Valid;
-import jakarta.validation.Valid;
 
 @RestController
 @RequiredArgsConstructor
@@ -71,14 +70,14 @@ public class ExamController {
     @PutMapping("/api/questions/{id}")
     @PreAuthorize("hasAuthority('ROLE_TEACHER')")
     public Result<Void> updateQuestion(@PathVariable Long id, @RequestBody Question question) {
-        examService.updateQuestion(id, question);
+        examService.updateQuestion(id, question, getUserId());
         return Result.success();
     }
 
     @DeleteMapping("/api/questions/{id}")
     @PreAuthorize("hasAuthority('ROLE_TEACHER')")
     public Result<Void> deleteQuestion(@PathVariable Long id) {
-        examService.deleteQuestion(id);
+        examService.deleteQuestion(id, getUserId());
         return Result.success();
     }
 
@@ -94,7 +93,7 @@ public class ExamController {
 
     @PostMapping("/api/papers")
     @PreAuthorize("hasAuthority('ROLE_TEACHER')")
-    public Result<Void> createPaper(@RequestBody PaperCreateDTO dto) {
+    public Result<Void> createPaper(@Valid @RequestBody PaperCreateDTO dto) {
         examService.createPaper(dto, getUserId());
         return Result.success();
     }
@@ -113,7 +112,7 @@ public class ExamController {
     @DeleteMapping("/api/papers/{id}")
     @PreAuthorize("hasAuthority('ROLE_TEACHER')")
     public Result<Void> deletePaper(@PathVariable Long id) {
-        examService.deletePaper(id);
+        examService.deletePaper(id, getUserId());
         return Result.success();
     }
 
@@ -121,9 +120,10 @@ public class ExamController {
     @GetMapping("/api/exams")
     public Result<PageResult<ExamListVO>> listExams(@RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size,
-            @RequestParam(required = false) Long courseId) {
+            @RequestParam(required = false) Long courseId,
+            @RequestParam(required = false) String status) {
         size = PageResult.clampSize(size);
-        return Result.success(examService.getExamList(page, size, courseId, getUserId(), currentRole()));
+        return Result.success(examService.getExamList(page, size, courseId, getUserId(), currentRole(), status));
     }
 
     @PostMapping("/api/exams")

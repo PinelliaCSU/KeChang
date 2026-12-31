@@ -270,7 +270,10 @@
             <el-link v-else-if="currentReport?.attachmentUrl" :href="currentReport.attachmentUrl" target="_blank" type="primary">查看附件</el-link>
           </div>
         </el-form-item>
-        <el-form-item label="分数"><el-input-number v-model="reportScore" :min="0" :max="100" /></el-form-item>
+        <el-form-item label="分数">
+          <el-input-number v-model="reportScore" :controls="false" placeholder="0-100" style="width:120px" />
+          <span style="margin-left:8px;color:#909399;font-size:12px">请输入 0 到 100 之间的分数</span>
+        </el-form-item>
         <el-form-item label="评语"><el-input v-model="reportComment" type="textarea" :rows="3" /></el-form-item>
       </el-form>
       <template #footer>
@@ -630,6 +633,11 @@ const openReportGrade = (row) => {
 }
 
 const doReportGrade = async () => {
+  const score = Number(reportScore.value)
+  if (reportScore.value === null || reportScore.value === undefined || reportScore.value === '' || Number.isNaN(score) || score < 0 || score > 100) {
+    ElMessage.warning('评分必须在 0 到 100 之间')
+    return
+  }
   reportGrading.value = true
   try {
     await trainingApi.gradeReport(currentReport.value.id, { score: reportScore.value, comment: reportComment.value })

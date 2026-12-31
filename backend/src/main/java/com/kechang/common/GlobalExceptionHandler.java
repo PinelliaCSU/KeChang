@@ -13,7 +13,12 @@ import org.springframework.web.multipart.MultipartException;
 
 import java.io.IOException;
 import jakarta.validation.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * 全局异常处理器
@@ -82,6 +87,41 @@ public class GlobalExceptionHandler {
     public Result<Void> handleDuplicateKeyException(DuplicateKeyException e) {
         log.warn("唯一约束冲突: {}", e.getMostSpecificCause().getMessage());
         return Result.badRequest("数据已存在或与现有记录重复，请检查用户名、邮箱、学号或签到记录");
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Result<Void> handleDataIntegrityViolationException(DataIntegrityViolationException e) {
+        log.warn("数据完整性约束异常: {}", e.getMostSpecificCause().getMessage());
+        return Result.badRequest("数据不符合长度或格式约束，请检查输入后重试");
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Result<Void> handleHttpMessageNotReadableException(HttpMessageNotReadableException e) {
+        log.warn("请求体解析失败: {}", e.getMessage());
+        return Result.badRequest("请求参数格式错误，请检查字段类型");
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Result<Void> handleMethodArgumentTypeMismatchException(MethodArgumentTypeMismatchException e) {
+        log.warn("请求参数类型错误: {}", e.getName());
+        return Result.badRequest("请求参数类型错误：" + e.getName());
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Result<Void> handleMissingServletRequestParameterException(MissingServletRequestParameterException e) {
+        log.warn("缺少请求参数: {}", e.getParameterName());
+        return Result.badRequest("缺少必要参数：" + e.getParameterName());
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public Result<Void> handleNoResourceFoundException(NoResourceFoundException e) {
+        log.warn("请求的资源不存在: {}", e.getResourcePath());
+        return Result.notFound("请求的资源不存在");
     }
 
     /**

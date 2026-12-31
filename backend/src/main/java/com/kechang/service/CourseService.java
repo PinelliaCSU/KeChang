@@ -58,6 +58,8 @@ public class CourseService {
 
     public PageResult<CourseVO> getCourseList(int page, int size, String keyword, String status, Long currentUserId,
             String role, Boolean onlyEnrolled) {
+        page = Math.max(1, page);
+        size = Math.max(1, size);
         LambdaQueryWrapper<Course> wrapper = new LambdaQueryWrapper<>();
         if (StringUtils.hasText(keyword)) {
             wrapper.like(Course::getCourseName, keyword);
@@ -282,14 +284,36 @@ public class CourseService {
                 } else {
                     relative = relative.replaceFirst("^/+", "");
                 }
-                Path file = Paths.get(uploadBasePath).toAbsolutePath().normalize().resolve(relative).normalize();
+                Path root = Paths.get(uploadBasePath).toAbsolutePath().normalize();
+                Path file = root.resolve(relative).normalize();
+                if (!file.startsWith(root)) {
+                    throw new BusinessException(400, "非法文件地址");
+                }
                 Files.deleteIfExists(file);
+                deletePreviewArtifacts(root, file.getFileName().toString());
             } catch (Exception e) {
                 throw new BusinessException(500, "资源记录已删除，但物理文件清理失败");
             }
         }
         operationLogService.record(teacherId, "课程管理", "删除资源", "COURSE_RESOURCE", resource.getId(), resource.getResourceName(),
                 "删除课程资源");
+    }
+
+    private void deletePreviewArtifacts(Path uploadRoot, String storedFileName) throws java.io.IOException {
+        int dot = storedFileName.lastIndexOf('.');
+        String baseName = dot > 0 ? storedFileName.substring(0, dot) : storedFileName;
+        Path previewDir = uploadRoot.resolve("previews");
+        String previewStem = baseName + "_preview";
+        Files.deleteIfExists(previewDir.resolve(previewStem + ".pdf"));
+        Files.deleteIfExists(previewDir.resolve(previewStem + ".pdf.ok"));
+        Path pagesDir = previewDir.resolve("pages").resolve(previewStem);
+        if (Files.isDirectory(pagesDir)) {
+            try (var paths = Files.walk(pagesDir)) {
+                for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    Files.deleteIfExists(path);
+                }
+            }
+        }
     }
 
     public void markResourceViewed(Long courseId, Long resourceId, Long studentId) {

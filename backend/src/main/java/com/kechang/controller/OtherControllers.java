@@ -377,7 +377,7 @@ class KnowledgeController {
 
     @PostMapping("/notes")
     @PreAuthorize("hasAuthority('ROLE_STUDENT')")
-    public Result<Void> createNote(@RequestBody LearningNote n) {
+    public Result<Void> createNote(@Valid @RequestBody LearningNote n) {
         n.setStudentId(uid());
         knowledgeService.createNote(n);
         return Result.success();
@@ -385,22 +385,22 @@ class KnowledgeController {
 
     @PutMapping("/notes/{id}")
     @PreAuthorize("hasAuthority('ROLE_STUDENT')")
-    public Result<Void> updateNote(@PathVariable Long id, @RequestBody LearningNote n) {
-        knowledgeService.updateNote(id, n);
+    public Result<Void> updateNote(@PathVariable Long id, @Valid @RequestBody LearningNote n) {
+        knowledgeService.updateNote(id, n, uid());
         return Result.success();
     }
 
     @DeleteMapping("/notes/{id}")
     @PreAuthorize("hasAuthority('ROLE_STUDENT')")
     public Result<Void> deleteNote(@PathVariable Long id) {
-        knowledgeService.deleteNote(id);
+        knowledgeService.deleteNote(id, uid());
         return Result.success();
     }
 
     @PutMapping("/notes/{id}/public")
     @PreAuthorize("hasAuthority('ROLE_STUDENT')")
     public Result<Void> togglePublic(@PathVariable Long id) {
-        knowledgeService.togglePublic(id);
+        knowledgeService.togglePublic(id, uid());
         return Result.success();
     }
 

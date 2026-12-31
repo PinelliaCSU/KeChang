@@ -6,6 +6,9 @@ import com.kechang.common.BusinessException;
 import com.kechang.entity.AttachmentFile;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.fontbox.ttf.TrueTypeCollection;
+import org.apache.fontbox.ttf.TrueTypeFont;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -40,6 +43,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class FileProcessingService {
@@ -199,8 +203,9 @@ public class FileProcessingService {
             String targetName = UUID.randomUUID() + "_annotated_" + safeFileName(stripExtension(file.getFileName())) + ".pdf";
             Path target = feedbackDir.resolve(targetName);
 
-            try (PDDocument document = PDDocument.load(source.toFile())) {
-                PDFont textFont = loadTextFont(document);
+            try (PDDocument document = PDDocument.load(source.toFile());
+                 FontResource fontResource = loadTextFont(document)) {
+                PDFont textFont = fontResource.getFont();
                 for (FeedbackMark mark : marks) {
                     int pageIndex = Math.max(0, Math.min(document.getNumberOfPages() - 1, mark.safePage() - 1));
                     PDPage page = document.getPage(pageIndex);
@@ -253,8 +258,9 @@ public class FileProcessingService {
         if (lines.isEmpty()) {
             lines.add("该 Word 文件暂无可提取的文本内容，请下载原文件查看。");
         }
-        try (PDDocument document = new PDDocument()) {
-            PDFont font = loadTextFont(document);
+        try (PDDocument document = new PDDocument();
+             FontResource fontResource = loadTextFont(document)) {
+            PDFont font = fontResource.getFont();
             PDPage page = new PDPage(PDRectangle.A4);
             document.addPage(page);
             PDPageContentStream cs = new PDPageContentStream(document, page);
@@ -367,25 +373,88 @@ public class FileProcessingService {
         return List.of("系统当前只能自动提取 docx 文本；请下载原 doc 文件查看完整内容。");
     }
 
-    private PDFont loadTextFont(PDDocument document) {
-        List<String> candidates = List.of(
+    private FontResource loadTextFont(PDDocument document) {
+        return loadTextFont(document, List.of(
+                "/usr/share/fonts/noto/NotoSansCJK-Regular.ttc",
+                "/usr/share/fonts/noto/NotoSerifCJK-Regular.ttc",
                 "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
                 "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
                 "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+                "/usr/share/fonts/wqy-zenhei/wqy-zenhei.ttc",
                 "C:/Windows/Fonts/simhei.ttf",
                 "C:/Windows/Fonts/msyh.ttc",
                 "C:/Windows/Fonts/simsun.ttc"
-        );
+        ));
+    }
+
+    FontResource loadTextFont(PDDocument document, List<String> candidates) {
         for (String fontPath : candidates) {
             File file = new File(fontPath);
-            if (file.exists()) {
+            if (!file.exists()) {
+                continue;
+            }
+            if (fontPath.toLowerCase(Locale.ROOT).endsWith(".ttc")) {
+                TrueTypeCollection collection = null;
                 try {
-                    return PDType0Font.load(document, file);
-                } catch (IOException ignored) {
+                    collection = new TrueTypeCollection(file);
+                    List<TrueTypeFont> fonts = new ArrayList<>();
+                    collection.processAllFonts(fonts::add);
+                    if (!fonts.isEmpty()) {
+                        TrueTypeFont chosen = fonts.get(0);
+                        for (TrueTypeFont candidate : fonts) {
+                            try {
+                                String fontName = candidate.getName();
+                                if (fontName != null && fontName.toUpperCase(Locale.ROOT).contains("SC")) {
+                                    chosen = candidate;
+                                    break;
+                                }
+                            } catch (IOException ignored) {
+                            }
+                        }
+                        PDType0Font pdFont = PDType0Font.load(document, chosen, true);
+                        return new FontResource(pdFont, collection);
+                    }
+                    collection.close();
+                } catch (Exception e) {
+                    log.warn("加载 TTC 字体失败 {}: {}", fontPath, e.getMessage());
+                    if (collection != null) {
+                        try {
+                            collection.close();
+                        } catch (IOException ignored) {
+                        }
+                    }
+                }
+            } else {
+                try {
+                    return new FontResource(PDType0Font.load(document, file), null);
+                } catch (Exception e) {
+                    log.warn("加载字体失败 {}: {}", fontPath, e.getMessage());
                 }
             }
         }
-        return PDType1Font.HELVETICA;
+        log.warn("未找到可用的中文字体，PDF 文本批注将回退到 Helvetica");
+        return new FontResource(PDType1Font.HELVETICA, null);
+    }
+
+    static final class FontResource implements AutoCloseable {
+        private final PDFont font;
+        private final TrueTypeCollection collection;
+
+        FontResource(PDFont font, TrueTypeCollection collection) {
+            this.font = font;
+            this.collection = collection;
+        }
+
+        PDFont getFont() {
+            return font;
+        }
+
+        @Override
+        public void close() throws IOException {
+            if (collection != null) {
+                collection.close();
+            }
+        }
     }
 
     private List<FeedbackMark> parseMarks(String marksJson) {

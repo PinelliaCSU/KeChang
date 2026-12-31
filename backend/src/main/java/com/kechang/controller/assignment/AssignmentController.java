@@ -51,6 +51,16 @@ public class AssignmentController {
         return Result.success(assignmentService.list(page, size, courseId, chapterId, userId, role));
     }
 
+    /**
+     * 学生作业历史（兼容前端历史接口路径）：返回当前学生已选课程作业及已提交作业。
+     */
+    @GetMapping("/student/my")
+    public Result<PageResult<AssignmentVO>> myAssignments(@RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        size = PageResult.clampSize(size);
+        return Result.success(assignmentService.list(page, size, null, null, getUserId(), getRole()));
+    }
+
     @PostMapping
     @PreAuthorize("hasAuthority('ROLE_TEACHER')")
     public Result<Void> create(@Valid @RequestBody AssignmentDTO dto) {

@@ -37,6 +37,11 @@ public class CodeRunResult {
     private String compileError;
 
     /**
+     * 编译警告信息（编译成功但 stderr 非空时填充）
+     */
+    private String compileWarning;
+
+    /**
      * 最大执行时间(ms)
      */
     private Integer maxTime;

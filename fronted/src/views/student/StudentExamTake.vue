@@ -65,7 +65,8 @@
                   <CodeEditor v-model="answers[currentQuestion.id]" :language="getCodeLanguage(currentQuestion)"
                     :template-code="getCodeTemplate(currentQuestion)" :show-run-button="true" :show-results="true"
                     :run-results="runResults" :running="running"
-                    :compile-error="runCompileError" :overall-status="runOverallStatus" @run="handleCodeRun" />
+                    :compile-error="runCompileError" :compile-warning="runCompileWarning"
+                    :overall-status="runOverallStatus" @run="handleCodeRun" />
                   <div v-if="getCodeTestCases(currentQuestion).length" class="sample-cases">
                     <h4 class="sample-cases-title">样例测试用例</h4>
                     <div v-for="(tc, idx) in getCodeTestCases(currentQuestion)" :key="idx" class="sample-case">
@@ -111,6 +112,7 @@ const submitting = ref(false)
 const running = ref(false)
 const runResults = ref([])
 const runCompileError = ref('')
+const runCompileWarning = ref('')
 const runOverallStatus = ref('')
 let timer = null
 
@@ -147,6 +149,7 @@ onBeforeUnmount(() => {
 watch(currentIndex, () => {
   runResults.value = []
   runCompileError.value = ''
+  runCompileWarning.value = ''
   runOverallStatus.value = ''
 })
 
@@ -231,6 +234,7 @@ async function handleCodeRun({ code, language }) {
   running.value = true
   runResults.value = []
   runCompileError.value = ''
+  runCompileWarning.value = ''
   runOverallStatus.value = ''
   try {
     const testCases = getCodeTestCases(currentQuestion.value).map(tc => ({
@@ -240,6 +244,7 @@ async function handleCodeRun({ code, language }) {
     if (res.data.code === 200) {
       const data = res.data.data || {}
       runCompileError.value = data.compileError || ''
+      runCompileWarning.value = data.compileWarning || ''
       runOverallStatus.value = data.status || ''
       runResults.value = (data.caseResults || []).map(r => ({ ...r, passed: r.passed }))
     }
@@ -261,7 +266,17 @@ function formatTime(sec) {
 
 async function confirmSubmit() {
   try {
-    await ElMessageBox.confirm('确定要交卷吗？交卷后不可修改。', '确认交卷', { type: 'warning' })
+    const unansweredIndexes = questions.value
+      .map((q, index) => (isQuestionAnswered(q) ? -1 : index + 1))
+      .filter(index => index > 0)
+    const message = unansweredIndexes.length
+      ? `还有 ${unansweredIndexes.length} 题未作答（第 ${unansweredIndexes.slice(0, 8).join('、')}${unansweredIndexes.length > 8 ? ' 等' : ''} 题），交卷后不可修改。确定要交卷吗？`
+      : '确定要交卷吗？交卷后不可修改。'
+    await ElMessageBox.confirm(message, '确认交卷', {
+      type: 'warning',
+      confirmButtonText: unansweredIndexes.length ? '仍然交卷' : '确定交卷',
+      cancelButtonText: '继续作答'
+    })
     await submitExam()
   } catch (e) { /* cancelled */ }
 }

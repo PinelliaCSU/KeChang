@@ -179,7 +179,10 @@ public class TrainingService {
     @Transactional
     public void submitReport(Long taskId, Long studentId, String content, String attachmentUrl,
             List<String> attachmentUrls, List<String> attachmentNames, List<Long> attachmentSizes) {
-        requireTask(taskId);
+        TrainingTask task = requireTask(taskId);
+        if (task.getDeadline() != null && LocalDateTime.now().isAfter(task.getDeadline())) {
+            throw BusinessException.badRequest("已超过实训报告提交截止时间");
+        }
         boolean hasContent = StringUtils.hasText(content);
         boolean hasSingleUrl = StringUtils.hasText(attachmentUrl);
         boolean hasMultiFiles = attachmentUrls != null && !attachmentUrls.isEmpty();
@@ -212,17 +215,22 @@ public class TrainingService {
         if ("已批改".equals(report.getStatus())) {
             throw BusinessException.badRequest("报告已批改，不能再次修改");
         }
+        boolean attachmentPayloadProvided = attachmentUrls != null || StringUtils.hasText(attachmentUrl);
         report.setReportContent(content);
-        report.setAttachmentUrl(effectiveUrl);
+        if (attachmentPayloadProvided) {
+            report.setAttachmentUrl(effectiveUrl);
+        }
         report.setSubmitTime(LocalDateTime.now());
         report.setStatus("待批改");
         reportMapper.updateById(report);
 
-        // 更新附件：先删旧附件，再保存新的
-        attachmentFileMapper.delete(new LambdaQueryWrapper<AttachmentFile>()
-                .eq(AttachmentFile::getTargetType, "REPORT")
-                .eq(AttachmentFile::getTargetId, report.getId()));
-        saveAttachments("REPORT", report.getId(), attachmentUrls, attachmentNames, attachmentSizes);
+        // 仅在本次确实提交了附件列表时替换附件，避免仅修改正文时清空原有附件。
+        if (attachmentUrls != null) {
+            attachmentFileMapper.delete(new LambdaQueryWrapper<AttachmentFile>()
+                    .eq(AttachmentFile::getTargetType, "REPORT")
+                    .eq(AttachmentFile::getTargetId, report.getId()));
+            saveAttachments("REPORT", report.getId(), attachmentUrls, attachmentNames, attachmentSizes);
+        }
     }
 
     public PageResult<TrainingReport> listReports(Long taskId, int page, int size, Long teacherId) {

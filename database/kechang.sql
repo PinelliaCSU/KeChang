@@ -1575,4 +1575,11 @@ CREATE TABLE `video_annotation`  (
 -- Records of video_annotation
 -- ----------------------------
 
+-- ----------------------------
+-- 清理历史重复答题记录并增加唯一约束，防止同一题重复计分
+-- ----------------------------
+DELETE FROM `exam_record_answer` WHERE `id` IN (7, 8, 10);
+ALTER TABLE `exam_record_answer`
+  ADD UNIQUE INDEX `uk_record_question`(`record_id` ASC, `question_id` ASC) USING BTREE;
+
 SET FOREIGN_KEY_CHECKS = 1;

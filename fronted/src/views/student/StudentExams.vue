@@ -36,7 +36,8 @@
         </el-table-column>
         <el-table-column label="成绩" width="120">
           <template #default="{ row }">
-            <span v-if="row.submitted === 1">{{ row.totalScore ?? 0 }} 分</span>
+            <span v-if="row.submitted === 1 && row.totalScore != null">{{ row.totalScore }} 分</span>
+            <el-tag v-else-if="row.submitted === 1" type="warning" size="small">待阅卷</el-tag>
             <span v-else class="muted">未交卷</span>
           </template>
         </el-table-column>
@@ -58,9 +59,13 @@
       <el-descriptions v-if="currentExam" :column="3" border>
         <el-descriptions-item label="考试">{{ currentExam.examName }}</el-descriptions-item>
         <el-descriptions-item label="课程">{{ currentExam.courseName }}</el-descriptions-item>
-        <el-descriptions-item label="总分">{{ currentExam.totalScore ?? 0 }}</el-descriptions-item>
+        <el-descriptions-item label="总分">
+          <span v-if="currentExam.totalScore == null" style="color:#e6a23c">待阅卷</span>
+          <span v-else>{{ currentExam.totalScore }}</span>
+        </el-descriptions-item>
         <el-descriptions-item label="结果">
-          <el-tag :type="currentExam.passStatus === 1 ? 'success' : 'danger'">
+          <el-tag v-if="currentExam.totalScore == null || currentExam.passStatus == null" type="warning">待阅卷</el-tag>
+          <el-tag v-else :type="currentExam.passStatus === 1 ? 'success' : 'danger'">
             {{ currentExam.passStatus === 1 ? '通过' : '未通过' }}
           </el-tag>
         </el-descriptions-item>
@@ -71,7 +76,7 @@
           <div class="answer-meta">
             我的答案：{{ displayAnswer(answer.studentAnswer) || '未作答' }}
             <span>参考答案：{{ displayAnswer(answer.correctAnswer) || '-' }}</span>
-            <span>得分：{{ answer.score ?? 0 }} / {{ answer.questionScore ?? 0 }}</span>
+            <span>得分：{{ answer.score == null ? '待阅卷' : answer.score }} / {{ answer.questionScore ?? 0 }}</span>
           </div>
           <div v-if="answer.analysis" class="analysis">解析：{{ answer.analysis }}</div>
         </div>
@@ -110,7 +115,7 @@ const statusLabel = (row) => {
         return '进行中'
       }
     }
-    return '已交卷'
+    return row.totalScore == null ? '待阅卷' : '已交卷'
   }
   const now = new Date()
   if (row.startTime && new Date(row.startTime) > now) return '未开始'
@@ -120,7 +125,7 @@ const statusLabel = (row) => {
 
 const statusKey = (row) => {
   const label = statusLabel(row)
-  return { 未开始: 'pending', 进行中: 'ongoing', 已结束: 'ended', 已交卷: 'submitted' }[label]
+  return { 未开始: 'pending', 进行中: 'ongoing', 已结束: 'ended', 已交卷: 'submitted', 待阅卷: 'submitted' }[label]
 }
 
 const statusTag = (row) => {

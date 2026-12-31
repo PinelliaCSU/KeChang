@@ -1,6 +1,7 @@
 package com.kechang.entity;
 
 import com.baomidou.mybatisplus.annotation.*;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -18,6 +19,7 @@ public class LearningNote {
     private Long studentId;
     private Long courseId;
     private Long chapterId;
+    @Size(max = 200, message = "笔记标题不能超过200个字符")
     private String title;
     private String content;
     private String videoTimestamp;

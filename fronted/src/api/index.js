@@ -51,7 +51,7 @@ export const examApi = {
   deleteExam: (id) => request.delete(`/exams/${id}`),
   getExam: (id) => request.get(`/exams/${id}`),
   startExam: (id) => request.post(`/exams/${id}/start`),
-  submitExam: (id, data) => request.post(`/exams/${id}/submit`, data),
+  submitExam: (id, data) => request.post(`/exams/${id}/submit`, data, { timeout: 120000 }),
   getRecords: (id) => request.get(`/exams/${id}/records`),
   getRecordDetail: (recordId) => request.get(`/exams/records/${recordId}`),
   mark: (recordId, params) => request.put(`/exams/records/${recordId}/mark`, null, { params }),
@@ -60,8 +60,8 @@ export const examApi = {
 
 /** 在线编程代码执行 API */
 export const codeApi = {
-  run: (data) => request.post('/code/run', data),
-  judge: (data) => request.post('/code/judge', data)
+  run: (data) => request.post('/code/run', data, { timeout: 120000 }),
+  judge: (data) => request.post('/code/judge', data, { timeout: 120000 })
 }
 
 /** 随堂测验 API */
