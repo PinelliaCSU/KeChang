@@ -72,6 +72,8 @@ public class SurveyService {
      */
     @Transactional
     public void create(SurveyCreateDTO dto, Long userId) {
+        checkCourseOwnerForSurvey(dto.getCourseId(), userId);
+        validateSurveyDates(dto.getStartDate(), dto.getEndDate());
         // 1. 创建问卷
         Survey s = new Survey();
         s.setTitle(dto.getTitle());
@@ -109,6 +111,11 @@ public class SurveyService {
         if (!s.getCreateBy().equals(userId)) {
             throw BusinessException.forbidden("无权修改该问卷");
         }
+        if (dto.getCourseId() != null) {
+            checkCourseOwnerForSurvey(dto.getCourseId(), userId);
+        }
+        validateSurveyDates(dto.getStartDate() != null ? dto.getStartDate() : s.getStartDate(),
+                dto.getEndDate() != null ? dto.getEndDate() : s.getEndDate());
 
         if (dto.getTitle() != null) {
             s.setTitle(dto.getTitle());
@@ -265,6 +272,14 @@ public class SurveyService {
         if (s == null) {
             throw BusinessException.notFound("问卷不存在");
         }
+        if (s.getCourseId() != null) {
+            Long enrolled = courseStudentMapper.selectCount(new LambdaQueryWrapper<CourseStudent>()
+                    .eq(CourseStudent::getCourseId, s.getCourseId())
+                    .eq(CourseStudent::getStudentId, userId));
+            if (enrolled == null || enrolled == 0) {
+                throw BusinessException.forbidden("请先选修该课程后再填写问卷");
+            }
+        }
 
         // 检查是否已提交
         Long count = responseMapper.selectCount(new LambdaQueryWrapper<SurveyResponse>()
@@ -283,11 +298,20 @@ public class SurveyService {
             throw new BusinessException(400, "问卷已结束");
         }
 
-        // 验证必填题目
+        // 验证必填题目及题号归属
         List<SurveyQuestion> questions = getQuestions(surveyId);
-        Set<Long> answeredIds = dto.getAnswers() != null
-                ? dto.getAnswers().stream().map(SurveySubmitDTO.AnswerItem::getQuestionId).collect(Collectors.toSet())
-                : Collections.emptySet();
+        Set<Long> questionIds = questions.stream().map(SurveyQuestion::getId).collect(Collectors.toSet());
+        Set<Long> answeredIds = new LinkedHashSet<>();
+        if (dto.getAnswers() != null) {
+            for (SurveySubmitDTO.AnswerItem ai : dto.getAnswers()) {
+                if (ai == null || ai.getQuestionId() == null || !questionIds.contains(ai.getQuestionId())) {
+                    throw new BusinessException(400, "提交了不属于当前问卷的题目");
+                }
+                if (!answeredIds.add(ai.getQuestionId())) {
+                    throw new BusinessException(400, "同一题目不能重复提交");
+                }
+            }
+        }
 
         for (SurveyQuestion q : questions) {
             if (q.getIsRequired() != null && q.getIsRequired() == 1 && !answeredIds.contains(q.getId())) {
@@ -305,6 +329,25 @@ public class SurveyService {
                 r.setAnswerContent(ai.getAnswerContent());
                 responseMapper.insert(r);
             }
+        }
+    }
+
+    private void checkCourseOwnerForSurvey(Long courseId, Long teacherId) {
+        if (courseId == null) {
+            return;
+        }
+        Course course = courseMapper.selectById(courseId);
+        if (course == null || (course.getIsDeleted() != null && course.getIsDeleted() == 1)) {
+            throw BusinessException.notFound("课程不存在或已删除");
+        }
+        if (teacherId == null || !teacherId.equals(course.getTeacherId())) {
+            throw BusinessException.forbidden("只能为自己授课的课程创建问卷");
+        }
+    }
+
+    private void validateSurveyDates(java.time.LocalDate startDate, java.time.LocalDate endDate) {
+        if (startDate != null && endDate != null && endDate.isBefore(startDate)) {
+            throw BusinessException.badRequest("问卷结束日期不能早于开始日期");
         }
     }
 
@@ -331,10 +374,13 @@ public class SurveyService {
     /**
      * 问卷统计（教师视角）：按题目聚合
      */
-    public SurveyStatsVO getStats(Long surveyId) {
+    public SurveyStatsVO getStats(Long surveyId, Long userId, String role) {
         Survey s = surveyMapper.selectById(surveyId);
         if (s == null) {
             throw BusinessException.notFound("问卷不存在");
+        }
+        if (!"ROLE_ADMIN".equals(role) && !userId.equals(s.getCreateBy())) {
+            throw BusinessException.forbidden("只能查看自己创建的问卷统计");
         }
 
         List<SurveyQuestion> questions = getQuestions(surveyId);
@@ -403,7 +449,14 @@ public class SurveyService {
     /**
      * 获取问卷原始回答数据（用于列表展示）
      */
-    public List<SurveyResponse> getRawResponses(Long surveyId) {
+    public List<SurveyResponse> getRawResponses(Long surveyId, Long userId, String role) {
+        Survey s = surveyMapper.selectById(surveyId);
+        if (s == null) {
+            throw BusinessException.notFound("问卷不存在");
+        }
+        if (!"ROLE_ADMIN".equals(role) && !userId.equals(s.getCreateBy())) {
+            throw BusinessException.forbidden("只能查看自己创建的问卷回答");
+        }
         return responseMapper.selectList(new LambdaQueryWrapper<SurveyResponse>()
                 .eq(SurveyResponse::getSurveyId, surveyId));
     }

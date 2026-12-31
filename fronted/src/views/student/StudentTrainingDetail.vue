@@ -324,8 +324,8 @@ const openSubmit = (task) => {
   currentTask.value = task
   reportForm.content = task.reportContent || ''
   // 编辑未评分报告时回填已有附件，避免仅修改正文就把原有附件清空
-  reportForm.files = task.myReportId && Array.isArray(task.attachments)
-    ? task.attachments.map(att => ({
+  reportForm.files = task.myReportId && Array.isArray(task.myReportAttachments)
+    ? task.myReportAttachments.map(att => ({
       url: att.fileUrl,
       name: att.fileName || (att.fileUrl || '').split('/').pop(),
       size: att.fileSize || 0

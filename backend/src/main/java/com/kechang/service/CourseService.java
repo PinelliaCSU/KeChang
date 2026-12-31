@@ -143,6 +143,7 @@ public class CourseService {
      */
     @Transactional
     public void createCourse(CourseDTO dto, Long teacherId) {
+        validateCourseDates(dto.getStartDate(), dto.getEndDate());
         Course course = new Course();
         course.setCourseName(dto.getCourseName());
         course.setCoverImg(dto.getCoverImg());
@@ -168,6 +169,7 @@ public class CourseService {
         if (!course.getTeacherId().equals(teacherId)) {
             throw BusinessException.forbidden("只能编辑自己创建的课程");
         }
+        validateCourseDates(dto.getStartDate(), dto.getEndDate());
         course.setCourseName(dto.getCourseName());
         course.setCoverImg(dto.getCoverImg());
         course.setDescription(dto.getDescription());
@@ -507,6 +509,12 @@ public class CourseService {
         }
         if (!course.getTeacherId().equals(teacherId)) {
             throw BusinessException.forbidden("只能管理自己创建的课程");
+        }
+    }
+
+    private void validateCourseDates(LocalDate startDate, LocalDate endDate) {
+        if (startDate != null && endDate != null && !startDate.isBefore(endDate)) {
+            throw BusinessException.badRequest("课程开始日期必须早于结束日期");
         }
     }
 

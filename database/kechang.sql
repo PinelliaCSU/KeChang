@@ -1576,6 +1576,22 @@ CREATE TABLE `video_annotation`  (
 -- ----------------------------
 
 -- ----------------------------
+-- Table structure for document_annotation
+-- ----------------------------
+CREATE TABLE `document_annotation`  (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `user_id` bigint NOT NULL COMMENT '批注用户ID',
+  `resource_id` bigint NOT NULL COMMENT '课程资源ID',
+  `annotations_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL COMMENT '批注标记JSON数组',
+  `create_time` datetime NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_time` datetime NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `is_deleted` tinyint(1) NULL DEFAULT 0 COMMENT '逻辑删除',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `uk_user_resource`(`user_id` ASC, `resource_id` ASC) USING BTREE,
+  INDEX `idx_resource_id`(`resource_id` ASC) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '课程文档批注表' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
 -- 清理历史重复答题记录并增加唯一约束，防止同一题重复计分
 -- ----------------------------
 DELETE FROM `exam_record_answer` WHERE `id` IN (7, 8, 10);

@@ -85,7 +85,7 @@ public class CheckinController {
 
     @PostMapping("/{id}/checkin")
     @PreAuthorize("hasAuthority('ROLE_STUDENT')")
-    public Result<Map<String, Object>> checkin(@PathVariable Long id, @RequestBody CheckinSubmitDTO dto) {
+    public Result<Map<String, Object>> checkin(@PathVariable Long id, @Valid @RequestBody CheckinSubmitDTO dto) {
         return Result.success(checkinService.checkin(id, dto, getUserId()));
     }
 

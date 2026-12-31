@@ -9,6 +9,9 @@
         </div>
       </div>
       <div class="toolbar-actions">
+        <el-button v-if="canAnnotateDocument" size="small" type="warning" plain @click="openDocAnnotation">
+          文档批注
+        </el-button>
         <el-button v-if="courseId && resourceId" size="small" type="warning" plain :loading="summaryLoading"
           @click="toggleSummary">
           {{ summaryVisible ? '收起总结' : 'AI 总结' }}
@@ -99,14 +102,27 @@
         </div>
       </div>
     </div>
+
+    <el-dialog v-model="docAnnotationVisible" title="课程文档批注" width="86%" top="4vh" append-to-body destroy-on-close>
+      <div v-loading="docAnnotationLoading" class="doc-annotation-wrap">
+        <DocumentAnnotator v-model="docMarks" :url="props.url" :name="fileName" :file-key="props.url" />
+      </div>
+      <template #footer>
+        <span class="doc-annotation-count">已保存 {{ docMarks.length }} 条批注</span>
+        <el-button @click="docAnnotationVisible = false">取消</el-button>
+        <el-button type="primary" :loading="docAnnotationSaving" @click="saveDocAnnotation">保存批注</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { courseApi, uploadApi, videoAnnotationApi } from '@/api'
+import { ElMessage } from 'element-plus'
+import { courseApi, documentAnnotationApi, uploadApi, videoAnnotationApi } from '@/api'
 import { useUserStore } from '@/stores/user'
 import { getFileExtension, getFileName, resolveFileUrl } from '@/utils/fileUrl'
+import DocumentAnnotator from '@/components/DocumentAnnotator.vue'
 
 const props = defineProps({
   url: { type: String, default: '' },
@@ -135,6 +151,16 @@ const summaryLoading = ref(false)
 const summaryText = ref('')
 const summaryError = ref('')
 const summaryFetched = ref(false)
+
+// 课程文档批注状态
+const DOCUMENT_EXTENSIONS = ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx']
+const docAnnotationVisible = ref(false)
+const docAnnotationLoading = ref(false)
+const docAnnotationSaving = ref(false)
+const docMarks = ref([])
+const canAnnotateDocument = computed(() => Boolean(props.resourceId && props.courseId)
+  && DOCUMENT_EXTENSIONS.includes(extension.value)
+  && previewType.value !== 'video')
 
 const resolvedOriginalUrl = computed(() => resolveFileUrl(props.url))
 const effectivePreviewUrl = computed(() => previewUrl.value || props.url)
@@ -277,6 +303,35 @@ watch(() => [resolvedPreviewUrl.value, previewType.value], () => {
   loadText()
   loadAnnotations()
 }, { immediate: true })
+
+const openDocAnnotation = async () => {
+  if (!props.resourceId) return
+  docAnnotationVisible.value = true
+  docAnnotationLoading.value = true
+  docMarks.value = []
+  try {
+    const res = await documentAnnotationApi.list(props.resourceId)
+    if (res.data.code === 200 && Array.isArray(res.data.data)) {
+      docMarks.value = res.data.data
+    }
+  } catch (e) {
+    docAnnotationVisible.value = false
+  } finally {
+    docAnnotationLoading.value = false
+  }
+}
+
+const saveDocAnnotation = async () => {
+  if (!props.resourceId) return
+  docAnnotationSaving.value = true
+  try {
+    await documentAnnotationApi.save(props.resourceId, docMarks.value)
+    ElMessage.success('文档批注已保存')
+    docAnnotationVisible.value = false
+  } finally {
+    docAnnotationSaving.value = false
+  }
+}
 
 const onPdfLoaded = () => {
   loading.value = false
@@ -439,6 +494,17 @@ onBeforeUnmount(() => {
   background: #fff;
   border: 1px solid var(--bio-border, #dcdfe6);
   border-radius: 10px;
+}
+
+.doc-annotation-wrap {
+  min-height: 280px;
+}
+
+.doc-annotation-count {
+  float: left;
+  line-height: 32px;
+  color: #909399;
+  font-size: 13px;
 }
 
 .preview-toolbar {

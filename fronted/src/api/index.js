@@ -307,6 +307,11 @@ export const videoAnnotationApi = {
   save: (fileKey, data) => request.put('/video-annotations', data, { params: { fileKey } })
 }
 
+export const documentAnnotationApi = {
+  list: (resourceId) => request.get(`/document-annotations/${resourceId}`),
+  save: (resourceId, data) => request.put(`/document-annotations/${resourceId}`, data)
+}
+
 /** 私信 API */
 export const messageApi = {
   conversations: (params) => request.get('/messages/conversations', { params }),

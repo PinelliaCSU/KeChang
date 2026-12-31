@@ -80,6 +80,20 @@ class VideoAnnotationServiceTest {
     }
 
     @Test
+    void saveRejectsNullAnnotationItemWithBadRequest() {
+        when(courseResourceMapper.selectOne(any())).thenReturn(resource());
+        when(courseMapper.selectById(5L)).thenReturn(course(99L));
+        when(courseStudentMapper.selectCount(any())).thenReturn(1L);
+        java.util.List<java.util.Map<String, Object>> items = new java.util.ArrayList<>();
+        items.add(null);
+
+        assertThatThrownBy(() -> videoAnnotationService.save(7L, "/uploads/courses/5/video.mp4", items))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("格式不正确");
+        verify(videoAnnotationMapper, never()).insert(any());
+    }
+
+    @Test
     void courseOwnerTeacherCanReadAnnotations() {
         when(courseResourceMapper.selectOne(any())).thenReturn(resource());
         when(courseMapper.selectById(5L)).thenReturn(course(7L));

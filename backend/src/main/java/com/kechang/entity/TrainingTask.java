@@ -55,9 +55,12 @@ public class TrainingTask {
     private List<String> attachmentNames;
     @TableField(exist = false)
     private List<Long> attachmentSizes;
-    // 多文件附件（输出）
+    // 多文件附件（输出）：教师任务附件
     @TableField(exist = false)
     private List<AttachmentFile> attachments;
+    // 学生自己已提交报告的附件（输出）
+    @TableField(exist = false)
+    private List<AttachmentFile> myReportAttachments;
 
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;

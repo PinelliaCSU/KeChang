@@ -180,6 +180,10 @@ public class TrainingService {
     public void submitReport(Long taskId, Long studentId, String content, String attachmentUrl,
             List<String> attachmentUrls, List<String> attachmentNames, List<Long> attachmentSizes) {
         TrainingTask task = requireTask(taskId);
+        TrainingProject project = requireProject(task.getProjectId());
+        if (project.getIsDeleted() != null && project.getIsDeleted() == 1) {
+            throw BusinessException.notFound("实训项目已删除");
+        }
         if (task.getDeadline() != null && LocalDateTime.now().isAfter(task.getDeadline())) {
             throw BusinessException.badRequest("已超过实训报告提交截止时间");
         }
@@ -394,8 +398,8 @@ public class TrainingService {
         task.setScore(report.getScore());
         task.setComment(report.getComment());
         task.setReportStatus(computeTaskStatus(task, report));
-        // 填充学生提交的附件
-        task.setAttachments(getAttachments("REPORT", report.getId()));
+        // 填充学生提交的附件（与教师任务附件分开展示）
+        task.setMyReportAttachments(getAttachments("REPORT", report.getId()));
     }
 
     private void fillReportStudent(TrainingReport report) {
@@ -437,16 +441,16 @@ public class TrainingService {
 
     private TrainingProject requireProject(Long projectId) {
         TrainingProject project = projectMapper.selectById(projectId);
-        if (project == null) {
-            throw BusinessException.notFound("实训项目不存在");
+        if (project == null || (project.getIsDeleted() != null && project.getIsDeleted() == 1)) {
+            throw BusinessException.notFound("实训项目不存在或已删除");
         }
         return project;
     }
 
     private TrainingTask requireTask(Long taskId) {
         TrainingTask task = taskMapper.selectById(taskId);
-        if (task == null) {
-            throw BusinessException.notFound("实训任务不存在");
+        if (task == null || (task.getIsDeleted() != null && task.getIsDeleted() == 1)) {
+            throw BusinessException.notFound("实训任务不存在或已删除");
         }
         return task;
     }

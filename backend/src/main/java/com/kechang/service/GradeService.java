@@ -68,6 +68,18 @@ public class GradeService {
         return getStudentGrades(studentId);
     }
 
+    /**
+     * 教师查看某个学生成绩时，仅返回该教师本人所授课程的成绩，避免跨教师越权查看。
+     */
+    public List<GradeVO> getStudentGradesForTeacher(Long studentId, Long teacherId) {
+        return getStudentGrades(studentId).stream()
+                .filter(vo -> {
+                    Course course = courseMapper.selectById(vo.getCourseId());
+                    return course != null && teacherId.equals(course.getTeacherId());
+                })
+                .collect(Collectors.toList());
+    }
+
     public List<GradeVO> getCourseGrades(Long courseId) {
         refreshCourseGrades(courseId);
         List<GradeCourse> grades = gradeCourseMapper.selectList(

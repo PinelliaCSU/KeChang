@@ -119,7 +119,10 @@ public class CheckinService {
         Course course = courseMapper.selectById(session.getCourseId());
         Map<String, Object> result = toSessionMap(session, course != null ? course.getCourseName() : null);
 
-        if ("ROLE_TEACHER".equals(role) || Objects.equals(session.getCreateBy(), userId)) {
+        if ("ROLE_TEACHER".equals(role)) {
+            if (!Objects.equals(session.getCreateBy(), userId)) {
+                throw BusinessException.forbidden("只能查看自己发起的签到详情");
+            }
             // 教师：查全部签到记录
             List<CheckinRecord> records = recordMapper.selectList(
                     new LambdaQueryWrapper<CheckinRecord>()
@@ -127,7 +130,10 @@ public class CheckinService {
                             .orderByAsc(CheckinRecord::getCheckinTime));
             result.put("records", records.stream().map(r -> toRecordMap(r, session)).collect(Collectors.toList()));
             result.put("stats", buildStats(session, records));
-        } else {
+        } else if ("ROLE_STUDENT".equals(role)) {
+            if (!isEnrolled(session.getCourseId(), userId)) {
+                throw BusinessException.forbidden("请先选修该课程后再查看签到");
+            }
             // 学生：仅看自己的记录
             CheckinRecord myRecord = recordMapper.selectOne(
                     new LambdaQueryWrapper<CheckinRecord>()
@@ -135,11 +141,18 @@ public class CheckinService {
                             .eq(CheckinRecord::getStudentId, userId));
             result.put("myRecord", myRecord != null ? toRecordMap(myRecord, session) : null);
             // 隐藏签到码（仅教师可见）
-            if (!Objects.equals(session.getCreateBy(), userId)) {
-                result.remove("code");
-            }
+            result.remove("code");
+        } else {
+            throw BusinessException.forbidden("无权查看该签到详情");
         }
         return result;
+    }
+
+    private boolean isEnrolled(Long courseId, Long studentId) {
+        Long count = courseStudentMapper.selectCount(new LambdaQueryWrapper<CourseStudent>()
+                .eq(CourseStudent::getCourseId, courseId)
+                .eq(CourseStudent::getStudentId, studentId));
+        return count != null && count > 0;
     }
 
     /**
@@ -147,8 +160,8 @@ public class CheckinService {
      */
     public Map<String, Object> stats(Long sessionId, Long userId, String role) {
         CheckinSession session = getSession(sessionId);
-        if (!"ROLE_TEACHER".equals(role) && !Objects.equals(session.getCreateBy(), userId)) {
-            throw BusinessException.forbidden("仅教师可查看统计");
+        if (!"ROLE_TEACHER".equals(role) || !Objects.equals(session.getCreateBy(), userId)) {
+            throw BusinessException.forbidden("只能查看自己发起的签到统计");
         }
         List<CheckinRecord> records = recordMapper.selectList(
                 new LambdaQueryWrapper<CheckinRecord>()
@@ -317,6 +330,12 @@ public class CheckinService {
             if (course == null || !Objects.equals(course.getTeacherId(), userId)) {
                 throw BusinessException.forbidden("只能查看自己课程的出勤记录");
             }
+        } else if ("ROLE_STUDENT".equals(role)) {
+            if (!isEnrolled(courseId, userId)) {
+                throw BusinessException.forbidden("请先选修该课程后再查看出勤记录");
+            }
+        } else {
+            throw BusinessException.forbidden("无权查看该课程出勤记录");
         }
 
         Page<CheckinSession> mpPage = sessionMapper.selectPage(

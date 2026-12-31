@@ -149,7 +149,7 @@ public class ExamController {
 
     @GetMapping("/api/exams/{id}")
     public Result<ExamVO> getExam(@PathVariable Long id) {
-        return Result.success(examService.getExamDetail(id, "ROLE_TEACHER".equals(currentRole())));
+        return Result.success(examService.getExamDetail(id, getUserId(), currentRole()));
     }
 
     // ==================== 考试作答 ====================

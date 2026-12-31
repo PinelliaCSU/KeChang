@@ -56,6 +56,14 @@ public class VideoAnnotationService {
         if (annotations == null || annotations.isEmpty()) {
             return;
         }
+        if (annotations.size() > 500) {
+            throw BusinessException.badRequest("视频批注数量不能超过500条");
+        }
+        for (Map<String, Object> item : annotations) {
+            if (item == null) {
+                throw BusinessException.badRequest("视频批注内容格式不正确");
+            }
+        }
         annotations.stream()
                 .filter(item -> StringUtils.hasText(stringValue(item.get("text"))))
                 .sorted((left, right) -> decimalValue(left.get("time")).compareTo(decimalValue(right.get("time"))))
@@ -81,7 +89,8 @@ public class VideoAnnotationService {
         annotation.setFileKey(fileKey);
         annotation.setTimeSeconds(decimalValue(item.get("time")));
         annotation.setContent(stringValue(item.get("text")));
-        annotation.setAuthor(stringValue(item.get("author")));
+        String author = stringValue(item.get("author"));
+        annotation.setAuthor(author.length() > 100 ? author.substring(0, 100) : author);
         return annotation;
     }
 
@@ -119,15 +128,26 @@ public class VideoAnnotationService {
         }
     }
 
+    private static final BigDecimal MAX_TIME_SECONDS = new BigDecimal("99999999.99");
+
     private BigDecimal decimalValue(Object value) {
+        BigDecimal result;
         if (value instanceof Number number) {
-            return BigDecimal.valueOf(number.doubleValue()).max(BigDecimal.ZERO);
+            if (Double.isNaN(number.doubleValue()) || Double.isInfinite(number.doubleValue())) {
+                return BigDecimal.ZERO;
+            }
+            result = BigDecimal.valueOf(number.doubleValue());
+        } else {
+            try {
+                result = new BigDecimal(String.valueOf(value));
+            } catch (Exception e) {
+                return BigDecimal.ZERO;
+            }
         }
-        try {
-            return new BigDecimal(String.valueOf(value)).max(BigDecimal.ZERO);
-        } catch (Exception e) {
+        if (result.compareTo(BigDecimal.ZERO) < 0) {
             return BigDecimal.ZERO;
         }
+        return result.min(MAX_TIME_SECONDS);
     }
 
     private String stringValue(Object value) {

@@ -206,6 +206,52 @@ class ExamServiceTest {
     }
 
     @Test
+    void markSubjectiveBatchTreatsNullScoreAsZeroButRejectsNegativeOrOverflow() {
+        ExamRecord record = record(LocalDateTime.now().minusMinutes(5));
+        record.setId(100L);
+        record.setIsSubmitted(1);
+        Exam exam = activeExam();
+        com.kechang.entity.Course course = new com.kechang.entity.Course();
+        course.setId(5L);
+        course.setTeacherId(1L);
+        course.setIsDeleted(0);
+        com.kechang.entity.ExamRecordAnswer answer = new com.kechang.entity.ExamRecordAnswer();
+        answer.setId(1L);
+        answer.setRecordId(100L);
+        answer.setQuestionId(21L);
+        answer.setScore(10.0);
+        com.kechang.entity.ExamPaperQuestion pq = paperQuestion(21L, 10.0);
+
+        when(recordMapper.selectById(100L)).thenReturn(record);
+        when(examMapper.selectById(1L)).thenReturn(exam);
+        when(courseMapper.selectById(5L)).thenReturn(course);
+        when(answerMapper.selectList(any())).thenReturn(List.of(answer));
+        lenient().when(paperQuestionMapper.selectOne(any())).thenReturn(pq);
+        lenient().when(paperMapper.selectById(10L)).thenReturn(paper(100.0, 60.0));
+
+        java.util.Map<String, Double> nullScores = new java.util.HashMap<>();
+        nullScores.put("21", null);
+        examService.markSubjectiveBatch(100L, nullScores, 1L);
+        assertThat(answer.getScore()).isEqualTo(0.0);
+        assertThat(record.getTotalScore()).isEqualTo(0.0);
+
+        java.util.Map<String, Double> overScores = new java.util.HashMap<>();
+        overScores.put("21", 11.0);
+        assertThatThrownBy(() -> examService.markSubjectiveBatch(100L, overScores, 1L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("分数必须");
+    }
+
+    @Test
+    void studentCannotReadExamDetailOfUnenrolledCourse() {
+        when(examMapper.selectById(1L)).thenReturn(activeExam());
+        when(courseStudentMapper.selectCount(any())).thenReturn(0L);
+        assertThatThrownBy(() -> examService.getExamDetail(1L, 7L, "ROLE_STUDENT"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("加入课程");
+    }
+
+    @Test
     void otherTeacherCannotDeletePaperOrEditQuestion() {
         com.kechang.entity.ExamPaper paper = paper(100.0, 60.0);
         paper.setCreateBy(1L);

@@ -25,7 +25,7 @@ public class GradeController {
     @GetMapping("/student/{studentId}")
     @PreAuthorize("hasAuthority('ROLE_TEACHER')")
     public Result<List<GradeVO>> studentGrades(@PathVariable Long studentId) {
-        return Result.success(gradeService.getStudentGrades(studentId));
+        return Result.success(gradeService.getStudentGradesForTeacher(studentId, getUserId()));
     }
 
     @GetMapping("/my")

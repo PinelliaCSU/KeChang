@@ -470,11 +470,31 @@ public class ExamService {
                 "更新考试安排");
     }
 
+    public ExamVO getExamDetail(Long examId, Long userId, String role) {
+        Exam exam = examMapper.selectById(examId);
+        if (exam == null) {
+            throw BusinessException.notFound("考试不存在");
+        }
+        if ("ROLE_STUDENT".equals(role)) {
+            checkStudentEnrolled(exam.getCourseId(), userId);
+        } else if ("ROLE_TEACHER".equals(role)) {
+            checkCourseOwner(exam.getCourseId(), userId);
+        } else if (!"ROLE_ADMIN".equals(role)) {
+            throw BusinessException.forbidden("无权查看该考试");
+        }
+        boolean isTeacher = "ROLE_TEACHER".equals(role) || "ROLE_ADMIN".equals(role);
+        return buildExamDetail(exam, isTeacher);
+    }
+
     public ExamVO getExamDetail(Long examId, boolean isTeacher) {
         Exam exam = examMapper.selectById(examId);
         if (exam == null) {
             throw BusinessException.notFound("考试不存在");
         }
+        return buildExamDetail(exam, isTeacher);
+    }
+
+    private ExamVO buildExamDetail(Exam exam, boolean isTeacher) {
         ExamVO vo = getPaperDetail(exam.getPaperId());
         vo.setId(exam.getId());
         vo.setExamName(exam.getExamName());
@@ -843,14 +863,16 @@ public class ExamService {
             if (!scores.containsKey(questionId)) {
                 continue;
             }
-            Double score = scores.get(questionId);
+            Double rawScore = scores.get(questionId);
+            // 保持白盒 WB07 契约：显式传入 null 表示该题按 0 分处理；负数或超过满分仍拒绝。
+            double score = rawScore == null ? 0.0 : rawScore;
             ExamPaperQuestion paperQuestion = exam == null ? null : paperQuestionMapper.selectOne(
                     new LambdaQueryWrapper<ExamPaperQuestion>()
                             .eq(ExamPaperQuestion::getPaperId, exam.getPaperId())
                             .eq(ExamPaperQuestion::getQuestionId, answer.getQuestionId()));
             double maxScore = paperQuestion != null && paperQuestion.getQuestionScore() != null
                     ? paperQuestion.getQuestionScore() : 100.0;
-            if (score == null || score < 0 || score > maxScore) {
+            if (score < 0 || score > maxScore) {
                 throw BusinessException.badRequest("题目 " + answer.getQuestionId() + " 分数必须在 [0, " + maxScore + "] 范围内");
             }
             answer.setScore(score);

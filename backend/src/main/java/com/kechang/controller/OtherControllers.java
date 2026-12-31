@@ -320,13 +320,13 @@ class SurveyController {
     @GetMapping("/{id}/stats")
     @PreAuthorize("hasAnyAuthority('ROLE_TEACHER','ROLE_ADMIN')")
     public Result<SurveyStatsVO> stats(@PathVariable Long id) {
-        return Result.success(surveyService.getStats(id));
+        return Result.success(surveyService.getStats(id, uid(), role()));
     }
 
     @GetMapping("/{id}/responses")
     @PreAuthorize("hasAnyAuthority('ROLE_TEACHER','ROLE_ADMIN')")
     public Result<List<SurveyResponse>> responses(@PathVariable Long id) {
-        return Result.success(surveyService.getRawResponses(id));
+        return Result.success(surveyService.getRawResponses(id, uid(), role()));
     }
 
     // ---------- 管理端统计 ----------
